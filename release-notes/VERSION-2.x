@@ -4,6 +4,10 @@ Project: jackson-datatype-joda
 === Releases ===
 ------------------------------------------------------------------------
 
+2.23.1 (12-Dec-2026)
+
+No changes since 2.23.0
+
 2.23.0 (07-Nov-2026)
 
 #190: `PeriodDeserializer` silently truncates out-of-range and invalid values
@@ -49,6 +53,7 @@ Project: jackson-datatype-joda
 
 No changes since 2.21
 
+2.21.10 (12-Dec-2026)
 2.21.9 (24-Nov-2026)
 2.21.8 (17-Oct-2026)
 2.21.7 (21-Sep-2026)
@@ -96,6 +101,7 @@ No changes since 2.19.1
 #152: Unify testing structure/tools [JSTEP-10]
  (contributed by Joo-Hyuk K)
 
+2.18.13 (12-Dec-2026)
 2.18.12 (17-Oct-2026)
 2.18.11 (20-Sep-2026)
 2.18.10 (15-Aug-2026)
