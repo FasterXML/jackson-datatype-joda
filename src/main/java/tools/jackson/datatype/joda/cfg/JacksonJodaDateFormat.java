@@ -169,9 +169,12 @@ public class JacksonJodaDateFormat extends JacksonJodaFormatBase
             formatter = formatter.withLocale(_locale);
         }
 
-        // [datatype-joda#98] Since 2.19.1, fix `@JsonFormat.timezone` not taking effect
-        // [If a timezone was explicitly set earlier, retain it on the new formatter
-        if (_explicitTimezone && _jdkTimezone != null) {
+        // [datatype-joda#98] Since 2.19.1, fix `@JsonFormat.timezone` not taking effect:
+        // retain the time zone of the format being replaced -- whether explicitly set
+        // or not -- since a pattern/style formatter has none of its own, and
+        // `createParser()`/`createFormatter...()` only override it when the context
+        // zone differs (Joda would otherwise fall back to the JVM default zone)
+        if (_jdkTimezone != null) {
             formatter = formatter.withZone(DateTimeZone.forTimeZone(_jdkTimezone));
         }
         return new JacksonJodaDateFormat(this, formatter);
