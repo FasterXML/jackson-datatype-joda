@@ -46,3 +46,8 @@ Jooyoung Pyoung (@anthologia)
  * Fixed #204: `LocalDate`/`LocalDateTime` String, Array and Map key values with
    out-of-range year silently wrap around instead of failing
   [3.3.0]
+
+@kali834x
+ * Fixed #220: `@JsonFormat(pattern)` drops format time zone, making
+   `DateTime`/`Instant` (de)serialization depend on JVM default time zone
+  [3.4.0]
