@@ -16,7 +16,8 @@ public class JDKSerializabilityTest extends JodaTestBase
     @Test
     public void testMapperWithModule() throws Exception {
         final DateTime input = new DateTime(0L, DateTimeZone.UTC);
-        ObjectMapper mapper = mapperWithModule();
+        // not the shared instance, to start with clean state
+        ObjectMapper mapper = mapperWithModuleBuilder().build();
         String json1 = mapper.writeValueAsString(input);
 
         // validate we can still use it to deserialize jackson objects

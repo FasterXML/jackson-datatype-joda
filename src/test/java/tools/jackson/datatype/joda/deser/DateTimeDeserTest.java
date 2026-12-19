@@ -10,7 +10,6 @@ import org.joda.time.*;
 import org.junit.jupiter.api.Test;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
-import com.fasterxml.jackson.annotation.JsonTypeInfo;
 
 import tools.jackson.databind.DeserializationContext;
 import tools.jackson.databind.ObjectMapper;
@@ -18,7 +17,6 @@ import tools.jackson.databind.ObjectReader;
 import tools.jackson.databind.cfg.DateTimeFeature;
 import tools.jackson.databind.deser.DeserializationProblemHandler;
 import tools.jackson.databind.exc.InvalidFormatException;
-import tools.jackson.databind.exc.MismatchedInputException;
 import tools.jackson.datatype.joda.JodaTestBase;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -30,18 +28,6 @@ import static org.junit.jupiter.api.Assertions.*;
  */
 public class DateTimeDeserTest extends JodaTestBase
 {
-    @JsonTypeInfo(use = JsonTypeInfo.Id.CLASS, include = JsonTypeInfo.As.WRAPPER_ARRAY, property = "@class")
-    private static interface ObjectConfiguration {
-    }
-
-    static class DateTimeZoneWrapper {
-        @JsonTypeInfo(use = JsonTypeInfo.Id.CLASS, include = JsonTypeInfo.As.WRAPPER_ARRAY, property = "@class")
-        public DateTimeZone tz;
-
-        public DateTimeZoneWrapper() { }
-        public DateTimeZoneWrapper(DateTimeZone tz0) { tz = tz0; }
-    }
-
     static class ReadableDateTimeWithoutContextTZOverride {
         @JsonFormat(without = JsonFormat.Feature.ADJUST_DATES_TO_CONTEXT_TIME_ZONE)
         public ReadableDateTime time;
@@ -68,13 +54,13 @@ public class DateTimeDeserTest extends JodaTestBase
     }
 
     static class Issue93Bean {
-
         @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
         public DateTime jodaDateTime;
+    }
 
-        public DateTime getJodaDateTime() {
-            return jodaDateTime;
-        }
+    static class ExplicitZoneBean {
+        @JsonFormat(timezone = "Asia/Tokyo")
+        public DateTime value;
     }
 
     /*
@@ -83,8 +69,8 @@ public class DateTimeDeserTest extends JodaTestBase
     /**********************************************************
      */
 
-    private final ObjectMapper MAPPER = mapperWithModule();
-    private final ObjectReader READER = MAPPER.readerFor(DateTime.class);
+    private final static ObjectMapper MAPPER = mapperWithModule();
+    private final static ObjectReader READER = MAPPER.readerFor(DateTime.class);
 
     /**
      * Ok, then: should be able to convert from JSON String or Number,
@@ -103,14 +89,14 @@ public class DateTimeDeserTest extends JodaTestBase
         assertEquals(timepoint, dt.getMillis());
 
         // And then ISO-8601 String
-        dt = READER.readValue(quote("1972-12-28T12:00:01.000+0000"));
+        dt = READER.readValue(q("1972-12-28T12:00:01.000+0000"));
         assertEquals("1972-12-28T12:00:01.000Z", dt.toString());
     }
 
     @Test
     public void testDeserReadableDateTime() throws IOException
     {
-        ReadableDateTime date = MAPPER.readValue(quote("1972-12-28T12:00:01.000+0000"),
+        ReadableDateTime date = MAPPER.readValue(q("1972-12-28T12:00:01.000+0000"),
                 ReadableDateTime.class);
         assertEquals("1972-12-28T12:00:01.000Z", date.toString());
     }
@@ -122,34 +108,30 @@ public class DateTimeDeserTest extends JodaTestBase
         TimeZone timeZone = TimeZone.getTimeZone("GMT-6");
         final ObjectMapper mapper = mapperWithModule(timeZone);
         DateTimeZone dateTimeZone = DateTimeZone.forTimeZone(timeZone);
-        ReadableDateTime date = mapper.readValue(quote("1972-12-28T12:00:01.000-0600"),
+        ReadableDateTime date = mapper.readValue(q("1972-12-28T12:00:01.000-0600"),
                 ReadableDateTime.class);
         assertNotNull(date);
         assertEquals("1972-12-28T12:00:01.000-06:00", date.toString());
         assertEquals(dateTimeZone, date.getZone());
 
         // default behavior is to ignore the timezone in serialized data
-        ReadableDateTime otherTzDate = mapper.readValue(quote("1972-12-28T12:00:01.000-0700"), ReadableDateTime.class);
+        ReadableDateTime otherTzDate = mapper.readValue(q("1972-12-28T12:00:01.000-0700"), ReadableDateTime.class);
         assertEquals(dateTimeZone, otherTzDate.getZone());
 
-        assertNull(mapper.readValue(quote(""), ReadableDateTime.class));
+        assertNull(mapper.readValue(q(""), ReadableDateTime.class));
     }
 
     @Test
     public void testDeserReadableDateTimeWithTimeZoneFromData() throws IOException {
-        ObjectMapper mapper = jodaMapperBuilder(TimeZone.getTimeZone("GMT-6"))
-            .disable(DateTimeFeature.ADJUST_DATES_TO_CONTEXT_TIME_ZONE)
-            .build();
-        ReadableDateTime date = mapper.readValue(quote("2014-01-20T08:59:01.000-0500"),
+        ObjectMapper mapper = mapperWithoutAdjust("GMT-6");
+        ReadableDateTime date = mapper.readValue(q("2014-01-20T08:59:01.000-0500"),
                 ReadableDateTime.class);
         assertEquals(DateTimeZone.forOffsetHours(-5), date.getZone());
     }
 
     @Test
     public void testDeserReadableDateTimeWithContextTZOverride() throws IOException {
-        ObjectMapper mapper = jodaMapperBuilder(TimeZone.getTimeZone("UTC"))
-            .disable(DateTimeFeature.ADJUST_DATES_TO_CONTEXT_TIME_ZONE)
-            .build();
+        ObjectMapper mapper = mapperWithoutAdjust("UTC");
         ReadableDateTimeWithContextTZOverride date = mapper.readValue("{ \"time\" : \"2016-06-20T08:59:00.000+0300\"}",
                 ReadableDateTimeWithContextTZOverride.class);
         DateTime expected = new DateTime(2016, 6, 20, 5, 59, DateTimeZone.forID("UTC"));
@@ -158,11 +140,10 @@ public class DateTimeDeserTest extends JodaTestBase
 
     @Test
     public void testDeserReadableDateTimeWithoutContextTZOverride() throws IOException {
-        ObjectMapper mapper = jodaMapperBuilder(TimeZone.getTimeZone("UTC"))
-            .enable(DateTimeFeature.ADJUST_DATES_TO_CONTEXT_TIME_ZONE)
-            .build();
-        ReadableDateTimeWithoutContextTZOverride date = mapper.readValue("{ \"time\" : \"2016-06-20T08:59:00.000+0300\"}",
-                ReadableDateTimeWithoutContextTZOverride.class);
+        ReadableDateTimeWithoutContextTZOverride date = MAPPER
+                .readerFor(ReadableDateTimeWithoutContextTZOverride.class)
+                .with(DateTimeFeature.ADJUST_DATES_TO_CONTEXT_TIME_ZONE)
+                .readValue("{ \"time\" : \"2016-06-20T08:59:00.000+0300\"}");
         DateTime expected = new DateTime(2016, 6, 20, 8, 59, DateTimeZone.forOffsetHours(3));
         assertEquals(expected, date.time);
     }
@@ -170,12 +151,10 @@ public class DateTimeDeserTest extends JodaTestBase
     @Test
     public void test_enable_ADJUST_DATES_TO_CONTEXT_TIME_ZONE() throws Exception
     {
-        ObjectMapper mapper = mapperWithModuleBuilder()
-            .enable(DateTimeFeature.ADJUST_DATES_TO_CONTEXT_TIME_ZONE)
-            .build();
-        DateTime result = mapper.readValue("{\"jodaDateTime\":\"2017-01-01 01:01:01[Asia/Shanghai]\"}",
-                Issue93Bean.class).getJodaDateTime();
-        assertEquals(new DateTime(2016, 12, 31, 17, 1, 1, DateTimeZone.UTC), result);
+        Issue93Bean result = MAPPER.readerFor(Issue93Bean.class)
+                .with(DateTimeFeature.ADJUST_DATES_TO_CONTEXT_TIME_ZONE)
+                .readValue("{\"jodaDateTime\":\"2017-01-01 01:01:01[Asia/Shanghai]\"}");
+        assertEquals(new DateTime(2016, 12, 31, 17, 1, 1, DateTimeZone.UTC), result.jodaDateTime);
     }
 
     // [datatype-joda#194]: zone id suffix value must be adjusted to context
@@ -184,24 +163,19 @@ public class DateTimeDeserTest extends JodaTestBase
     public void test_enable_ADJUST_DATES_TO_CONTEXT_TIME_ZONE_nonUTC() throws Exception
     {
         final DateTimeZone taipei = DateTimeZone.forID("Asia/Taipei");
-        ObjectMapper mapper = jodaMapperBuilder(taipei.toTimeZone())
-            .enable(DateTimeFeature.ADJUST_DATES_TO_CONTEXT_TIME_ZONE)
-            .build();
+        final ObjectReader r = READER.with(taipei.toTimeZone())
+                .with(DateTimeFeature.ADJUST_DATES_TO_CONTEXT_TIME_ZONE);
         final DateTime exp = new DateTime(2020, 1, 1, 7, 0, 0, taipei);
-        assertEquals(exp, mapper.readValue(quote("2020-01-01T00:00:00.000+01:00"),
-                DateTime.class));
-        assertEquals(exp, mapper.readValue(quote("2020-01-01T00:00:00.000+01:00[Europe/Paris]"),
-                DateTime.class));
+        assertEquals(exp, r.readValue(q("2020-01-01T00:00:00.000+01:00")));
+        assertEquals(exp, r.readValue(q("2020-01-01T00:00:00.000+01:00[Europe/Paris]")));
     }
 
     @Test
     public void test_disable_ADJUST_DATES_TO_CONTEXT_TIME_ZONE() throws Exception
     {
-        ObjectMapper mapper = mapperWithModuleBuilder()
-                .disable(DateTimeFeature.ADJUST_DATES_TO_CONTEXT_TIME_ZONE)
-                .build();
+        ObjectMapper mapper = mapperWithoutAdjust("UTC");
         DateTime result = mapper.readValue("{\"jodaDateTime\":\"2017-01-01 01:01:01[Asia/Shanghai]\"}",
-                Issue93Bean.class).getJodaDateTime();
+                Issue93Bean.class).jodaDateTime;
 
         DateTimeZone expTZ = DateTimeZone.forID("Asia/Shanghai");
         assertEquals(new DateTime(2017, 1, 1, 1, 1, 1, expTZ), result);
@@ -212,7 +186,7 @@ public class DateTimeDeserTest extends JodaTestBase
     {
         // well-formed suffix is what we write, and still reads back:
         assertEquals(new DateTime(2017, 1, 1, 1, 1, 1, DateTimeZone.UTC),
-                READER.readValue(quote("2017-01-01T01:01:01.000Z[UTC]")));
+                READER.readValue(q("2017-01-01T01:01:01.000Z[UTC]")));
 
         _verifyMalformedSuffix("2017-01-01T01:01:01.000Z[UTC]x",
                 "unexpected content after closing ']'");
@@ -226,17 +200,12 @@ public class DateTimeDeserTest extends JodaTestBase
     {
         final DateTime exp = new DateTime(2017, 1, 1, 1, 1, 1, DateTimeZone.UTC);
         // surrounding whitespace is trimmed, so still fine
-        assertEquals(exp, READER.readValue(quote("  2017-01-01T01:01:01.000Z[UTC]  ")));
+        assertEquals(exp, READER.readValue(q("  2017-01-01T01:01:01.000Z[UTC]  ")));
         // '[' as the very last character
         _verifyMalformedSuffix("2017-01-01T01:01:01.000Z[", "missing closing ']'");
         // multiple bracketed sections, last one is not a valid zone id
-        try {
-            READER.readValue(quote("2017-01-01T01:01:01.000Z[UTC][x]"));
-            fail("Should not pass");
-        } catch (InvalidFormatException e) {
-            verifyException(e, "Unknown DateTimeZone id 'x'");
-            assertEquals("2017-01-01T01:01:01.000Z[UTC][x]", e.getValue());
-        }
+        final String doc = "2017-01-01T01:01:01.000Z[UTC][x]";
+        verifyInvalidFormat(MAPPER, q(doc), DateTime.class, doc, "Unknown DateTimeZone id 'x'");
     }
 
     // [datatype-joda#191]: invalid date/time with valid suffix must not leak
@@ -248,13 +217,8 @@ public class DateTimeDeserTest extends JodaTestBase
                 "x[UTC]",
                 "2017-01-01T01:01:01.000Zjunk[UTC]"
         }) {
-            try {
-                READER.readValue(quote(doc));
-                fail("Should not pass for '"+doc+"'");
-            } catch (InvalidFormatException e) {
-                verifyException(e, "Invalid date/time before DateTimeZone id suffix");
-                assertEquals(doc, e.getValue());
-            }
+            verifyInvalidFormat(MAPPER, q(doc), DateTime.class, doc,
+                    "Invalid date/time before DateTimeZone id suffix");
         }
     }
 
@@ -262,20 +226,15 @@ public class DateTimeDeserTest extends JodaTestBase
     @Test
     public void testZoneIdSuffixForReadableTypes() throws Exception
     {
-        final ObjectMapper mapper = mapperWithModule();
         final DateTime exp = new DateTime(2017, 1, 1, 1, 1, 1, DateTimeZone.UTC);
-        final String valid = quote("2017-01-01T01:01:01.000Z[UTC]");
-        final String malformed = quote("2017-01-01T01:01:01.000Z[UTC]x");
+        final String valid = q("2017-01-01T01:01:01.000Z[UTC]");
+        final String malformed = q("2017-01-01T01:01:01.000Z[UTC]x");
 
-        assertEquals(exp, mapper.readValue(valid, ReadableInstant.class));
-        assertEquals(exp, mapper.readValue(valid, ReadableDateTime.class));
+        assertEquals(exp, MAPPER.readValue(valid, ReadableInstant.class));
+        assertEquals(exp, MAPPER.readValue(valid, ReadableDateTime.class));
         for (Class<?> type : new Class<?>[] { ReadableInstant.class, ReadableDateTime.class }) {
-            try {
-                mapper.readValue(malformed, type);
-                fail("Should not pass for "+type.getName());
-            } catch (InvalidFormatException e) {
-                verifyException(e, "Malformed DateTimeZone id suffix");
-            }
+            verifyReadFails(InvalidFormatException.class, MAPPER, malformed, type,
+                    "Malformed DateTimeZone id suffix");
         }
     }
 
@@ -283,29 +242,18 @@ public class DateTimeDeserTest extends JodaTestBase
     @Test
     public void testMalformedZoneIdSuffixInBean() throws Exception
     {
-        try {
-            mapperWithModule().readValue(
-                    a2q("{'time':'2017-01-01T01:01:01.000Z[UTC'}"),
-                    ReadableDateTimeWithoutContextTZOverride.class);
-            fail("Should not pass");
-        } catch (InvalidFormatException e) {
-            verifyException(e, "Malformed DateTimeZone id suffix");
-            verifyException(e, "missing closing ']'");
-            // [datatype-joda#200]: Joda's own message included as well
-            verifyException(e, "is malformed at");
-        }
+        verifyReadFails(InvalidFormatException.class, MAPPER,
+                a2q("{'time':'2017-01-01T01:01:01.000Z[UTC'}"),
+                ReadableDateTimeWithoutContextTZOverride.class,
+                "Malformed DateTimeZone id suffix", "missing closing ']'",
+                // [datatype-joda#200]: Joda's own message included as well
+                "is malformed at");
     }
 
     private void _verifyMalformedSuffix(String doc, String expMsg) throws Exception
     {
-        try {
-            READER.readValue(quote(doc));
-            fail("Should not pass for '"+doc+"'");
-        } catch (InvalidFormatException e) {
-            verifyException(e, "Malformed DateTimeZone id suffix");
-            verifyException(e, expMsg);
-            assertEquals(doc, e.getValue());
-        }
+        verifyInvalidFormat(MAPPER, q(doc), DateTime.class, doc,
+                "Malformed DateTimeZone id suffix", expMsg);
     }
 
     // [datatype-joda#191]: problem handler gets to deal with malformed suffix
@@ -322,10 +270,10 @@ public class DateTimeDeserTest extends JodaTestBase
                     }
                 })
                 .build();
-        assertEquals(fallback, mapper.readValue(quote("2017-01-01T01:01:01.000Z[UTC"),
+        assertEquals(fallback, mapper.readValue(q("2017-01-01T01:01:01.000Z[UTC"),
                 DateTime.class));
         // [datatype-joda#200]: as well as unknown zone id
-        assertEquals(fallback, mapper.readValue(quote("2017-01-01T01:01:01.000Z[Foo/Bar]"),
+        assertEquals(fallback, mapper.readValue(q("2017-01-01T01:01:01.000Z[Foo/Bar]"),
                 DateTime.class));
     }
 
@@ -333,26 +281,24 @@ public class DateTimeDeserTest extends JodaTestBase
     @Test
     public void testZoneIdSuffixWithBracketPattern() throws Exception
     {
-        ObjectMapper mapper = mapperWithModuleBuilder()
-                .enable(DateTimeFeature.WRITE_DATES_WITH_ZONE_ID)
-                .build();
         BracketPatternBean input = new BracketPatternBean();
         input.value = new DateTime(2017, 1, 1, 10, 0, DateTimeZone.UTC);
-        String json = mapper.writeValueAsString(input);
+        String json = MAPPER.writer()
+                .with(DateTimeFeature.WRITE_DATES_WITH_ZONE_ID)
+                .writeValueAsString(input);
         assertEquals(a2q("{'value':'2017-01-01[10][UTC]'}"), json);
-        BracketPatternBean result = mapper.readValue(json, BracketPatternBean.class);
+        BracketPatternBean result = MAPPER.readValue(json, BracketPatternBean.class);
         assertEquals(input.value, result.value);
     }
 
     @Test
     public void testBracketPatternWithoutZoneIdSuffix() throws Exception
     {
-        ObjectMapper mapper = mapperWithModuleBuilder().build();
         BracketInMiddlePatternBean input = new BracketInMiddlePatternBean();
         input.value = new DateTime(2017, 1, 1, 0, 0, DateTimeZone.UTC);
-        String json = mapper.writeValueAsString(input);
+        String json = MAPPER.writeValueAsString(input);
         assertEquals(a2q("{'value':'2017[01]01'}"), json);
-        BracketInMiddlePatternBean result = mapper.readValue(json, BracketInMiddlePatternBean.class);
+        BracketInMiddlePatternBean result = MAPPER.readValue(json, BracketInMiddlePatternBean.class);
         assertEquals(input.value, result.value);
     }
 
@@ -361,41 +307,28 @@ public class DateTimeDeserTest extends JodaTestBase
     public void testBracketPatternValueWithZoneIdLikeContent() throws Exception
     {
         // "+01:00" is valid zone id, but here part of custom pattern
-        BracketOffsetPatternBean result = mapperWithModule().readValue(
+        BracketOffsetPatternBean result = MAPPER.readValue(
                 a2q("{'value':'2017-01-01[+01:00]'}"), BracketOffsetPatternBean.class);
         assertEquals(new DateTime(2016, 12, 31, 23, 0, DateTimeZone.UTC).getMillis(),
                 result.value.getMillis());
         // but invalid value still reported as failure of value before suffix
-        try {
-            mapperWithModule().readValue(a2q("{'value':'2017-13-01[+01:00]'}"),
-                    BracketOffsetPatternBean.class);
-            fail("Should not pass");
-        } catch (InvalidFormatException e) {
-            verifyException(e, "Invalid date/time before DateTimeZone id suffix");
-        }
+        verifyReadFails(InvalidFormatException.class, MAPPER, a2q("{'value':'2017-13-01[+01:00]'}"),
+                BracketOffsetPatternBean.class, "Invalid date/time before DateTimeZone id suffix");
     }
 
     @Test
     public void testBracketPatternValueWithoutZoneIdSuffix() throws Exception
     {
-        BracketPatternBean result = mapperWithModule().readValue(
+        BracketPatternBean result = MAPPER.readValue(
                 a2q("{'value':'2017-01-01[10]'}"), BracketPatternBean.class);
         assertEquals(new DateTime(2017, 1, 1, 10, 0, DateTimeZone.UTC), result.value);
         // but still fails for invalid value
-        try {
-            mapperWithModule().readValue(a2q("{'value':'2017-01-01[xx]'}"), BracketPatternBean.class);
-            fail("Should not pass");
-        } catch (InvalidFormatException e) {
-            verifyException(e, "Unknown DateTimeZone id 'xx'");
-        }
+        verifyReadFails(InvalidFormatException.class, MAPPER, a2q("{'value':'2017-01-01[xx]'}"),
+                BracketPatternBean.class, "Unknown DateTimeZone id 'xx'");
         // including actual cause, if date/time itself is invalid
-        try {
-            mapperWithModule().readValue(a2q("{'value':'2017-13-01[10]'}"), BracketPatternBean.class);
-            fail("Should not pass");
-        } catch (InvalidFormatException e) {
-            verifyException(e, "Unknown DateTimeZone id '10'");
-            verifyException(e, "Value 13 for monthOfYear must be in the range [1,12]");
-        }
+        verifyReadFails(InvalidFormatException.class, MAPPER, a2q("{'value':'2017-13-01[10]'}"),
+                BracketPatternBean.class, "Unknown DateTimeZone id '10'",
+                "Value 13 for monthOfYear must be in the range [1,12]");
     }
 
     // [datatype-joda#199]: edge-of-long timestamps
@@ -403,7 +336,7 @@ public class DateTimeDeserTest extends JodaTestBase
     public void testDeserFromEdgeOfLongTimestamp() throws Exception
     {
         // valid in UTC (commonly used as "max value" marker)
-        ObjectMapper mapper = mapperWithModule(TimeZone.getTimeZone("UTC"));
+        ObjectMapper mapper = mapperWithModule("UTC");
         DateTime dt = mapper.readValue(String.valueOf(Long.MAX_VALUE), DateTime.class);
         assertEquals(Long.MAX_VALUE, dt.getMillis());
         assertEquals(DateTimeZone.UTC, dt.getZone());
@@ -411,11 +344,12 @@ public class DateTimeDeserTest extends JodaTestBase
         assertEquals(Long.MIN_VALUE, dt.getMillis());
 
         // but zone offset addition may overflow...
-        _verifyEdgeOfLongTimestampFails(mapperWithModule(TimeZone.getTimeZone("Asia/Taipei")),
-                Long.MAX_VALUE, "Adding time zone offset caused overflow");
+        final String max = String.valueOf(Long.MAX_VALUE);
+        verifyInvalidFormat(mapperWithModule("Asia/Taipei"), max, DateTime.class, Long.MAX_VALUE,
+                "Adding time zone offset caused overflow");
         // ... or Joda would silently drop zone
-        _verifyEdgeOfLongTimestampFails(mapperWithModule(TimeZone.getTimeZone("America/Los_Angeles")),
-                Long.MAX_VALUE, "Timestamp out of supported range for time zone 'America/Los_Angeles'");
+        verifyInvalidFormat(mapperWithModule("America/Los_Angeles"), max, DateTime.class, Long.MAX_VALUE,
+                "Timestamp out of supported range for time zone 'America/Los_Angeles'");
     }
 
     // Joda accepts years one past supported range, but instant calculation
@@ -423,7 +357,7 @@ public class DateTimeDeserTest extends JodaTestBase
     @Test
     public void testDeserFailsForOverflowingYear() throws Exception
     {
-        final ObjectMapper mapper = mapperWithModule(TimeZone.getTimeZone("UTC"));
+        final ObjectMapper mapper = mapperWithModule("UTC");
         for (String value : new String[] {
                 "292278994-12-31T00:00:00Z",
                 "292278994-08-17T07:12:55.808Z",
@@ -433,58 +367,22 @@ public class DateTimeDeserTest extends JodaTestBase
                 "-292275055-W01-1",
                 "292278994-12-31T00:00:00Z[UTC]",
         }) {
-            try {
-                DateTime result = mapper.readValue(quote(value), DateTime.class);
-                fail("Should not pass, got: "+result);
-            } catch (InvalidFormatException e) {
-                verifyException(e, "instant out of supported range (overflow)");
-                assertEquals(value, e.getValue());
-            }
+            verifyInvalidFormat(mapper, q(value), DateTime.class, value,
+                    "instant out of supported range (overflow)");
         }
         // but edge-of-long values are still fine
-        assertEquals(Long.MAX_VALUE, mapper.readValue(quote("292278994-08-17T07:12:55.807Z"),
+        assertEquals(Long.MAX_VALUE, mapper.readValue(q("292278994-08-17T07:12:55.807Z"),
                 DateTime.class).getMillis());
-        assertEquals(Long.MIN_VALUE, mapper.readValue(quote("-292275055-05-16T16:47:04.192Z"),
+        assertEquals(Long.MIN_VALUE, mapper.readValue(q("-292275055-05-16T16:47:04.192Z"),
                 DateTime.class).getMillis());
         final DateTime max = new DateTime(Long.MAX_VALUE, DateTimeZone.UTC);
         assertEquals(max, mapper.readValue(mapper.writeValueAsString(max), DateTime.class));
     }
 
-    private void _verifyEdgeOfLongTimestampFails(ObjectMapper mapper, long ts, String expMsg)
-        throws Exception
-    {
-        try {
-            DateTime result = mapper.readValue(String.valueOf(ts), DateTime.class);
-            fail("Should not pass, got: "+result);
-        } catch (InvalidFormatException e) {
-            verifyException(e, expMsg);
-            assertEquals(Long.valueOf(ts), e.getValue());
-        }
-    }
-
-    /*
-    /**********************************************************
-    /* Coercion tests
-    /**********************************************************
-     */
-
-    // @since 2.12
     @Test
     public void testReadFromEmptyString() throws Exception
     {
-        // By default, fine to deser from empty or blank
-        assertNull(READER.readValue(quote("")));
-        assertNull(READER.readValue(quote("    ")));
-
-        final ObjectMapper m = mapperWithFailFromEmptyString();
-        try {
-            m.readerFor(DateTime.class)
-                .readValue(quote(""));
-            fail("Should not pass");
-        } catch (InvalidFormatException e) {
-            verifyException(e, "Cannot coerce empty String");
-            verifyException(e, DateTime.class.getName());
-        }
+        verifyReadFromEmptyString(DateTime.class);
     }
 
     @Test
@@ -496,9 +394,7 @@ public class DateTimeDeserTest extends JodaTestBase
         assertEquals(1238558582001L, dt.getMillis());
         assertEquals(DateTimeZone.forID("America/Los_Angeles"), dt.getZone());
         // without, timestamp resolved as UTC
-        ObjectMapper mapper = jodaMapperBuilder(la)
-                .disable(DateTimeFeature.ADJUST_DATES_TO_CONTEXT_TIME_ZONE)
-                .build();
+        ObjectMapper mapper = mapperWithoutAdjust(la);
         dt = mapper.readValue("1238558582001", DateTime.class);
         assertEquals(1238558582001L, dt.getMillis());
         assertEquals(DateTimeZone.UTC, dt.getZone());
@@ -507,7 +403,7 @@ public class DateTimeDeserTest extends JodaTestBase
     @Test
     public void testDateTimeDeserFromTimestampWithoutAdjustAnnotation() throws IOException
     {
-        ObjectMapper mapper = mapperWithModule(TimeZone.getTimeZone("America/Los_Angeles"));
+        ObjectMapper mapper = mapperWithModule("America/Los_Angeles");
         ReadableDateTimeWithoutContextTZOverride w = mapper.readValue(
                 "{\"time\":1238558582001}", ReadableDateTimeWithoutContextTZOverride.class);
         assertEquals(1238558582001L, w.time.getMillis());
@@ -521,33 +417,24 @@ public class DateTimeDeserTest extends JodaTestBase
     {
         for (String zoneId : new String[] { "Asia/Kolkata", "America/Los_Angeles" }) {
             final DateTimeZone tz = DateTimeZone.forID(zoneId);
-            ObjectMapper mapper = jodaMapperBuilder(tz.toTimeZone())
-                    .disable(DateTimeFeature.ADJUST_DATES_TO_CONTEXT_TIME_ZONE)
-                    .build();
+            ObjectMapper mapper = mapperWithoutAdjust(tz.toTimeZone());
             assertEquals(new DateTime(2020, 1, 1, 0, 0, 0, tz),
-                    mapper.readValue(quote("2020-01-01T00:00:00"), DateTime.class));
+                    mapper.readValue(q("2020-01-01T00:00:00"), DateTime.class));
             // but offset, if included, is retained
             assertEquals(new DateTime(2020, 1, 1, 0, 0, 0, DateTimeZone.forOffsetHours(3)),
-                    mapper.readValue(quote("2020-01-01T00:00:00+03:00"), DateTime.class));
+                    mapper.readValue(q("2020-01-01T00:00:00+03:00"), DateTime.class));
             // and same with custom pattern
             Issue93Bean bean = mapper.readValue("{\"jodaDateTime\":\"2020-01-01 00:00:00\"}",
                     Issue93Bean.class);
-            assertEquals(new DateTime(2020, 1, 1, 0, 0, 0, tz), bean.getJodaDateTime());
+            assertEquals(new DateTime(2020, 1, 1, 0, 0, 0, tz), bean.jodaDateTime);
         }
-    }
-
-    static class ExplicitZoneBean {
-        @JsonFormat(timezone = "Asia/Tokyo")
-        public DateTime value;
     }
 
     // Explicit zone of format wins over context time zone
     @Test
     public void testDateTimeDeserWithoutOffsetExplicitZoneWithoutAdjust() throws IOException
     {
-        ObjectMapper mapper = jodaMapperBuilder(TimeZone.getTimeZone("America/Los_Angeles"))
-                .disable(DateTimeFeature.ADJUST_DATES_TO_CONTEXT_TIME_ZONE)
-                .build();
+        ObjectMapper mapper = mapperWithoutAdjust("America/Los_Angeles");
         ExplicitZoneBean bean = mapper.readValue("{\"value\":\"2020-01-01T00:00:00\"}",
                 ExplicitZoneBean.class);
         assertEquals(new DateTime(2020, 1, 1, 0, 0, 0, DateTimeZone.forID("Asia/Tokyo")),
@@ -558,13 +445,11 @@ public class DateTimeDeserTest extends JodaTestBase
     @Test
     public void testDateTimeDeserWithZoneIdSuffixWithoutAdjust() throws IOException
     {
-        ObjectMapper mapper = jodaMapperBuilder(TimeZone.getTimeZone("America/Los_Angeles"))
-                .disable(DateTimeFeature.ADJUST_DATES_TO_CONTEXT_TIME_ZONE)
-                .build();
+        ObjectMapper mapper = mapperWithoutAdjust("America/Los_Angeles");
         Issue93Bean bean = mapper.readValue(
                 "{\"jodaDateTime\":\"2017-01-01 01:01:01[Asia/Shanghai]\"}", Issue93Bean.class);
         assertEquals(new DateTime(2017, 1, 1, 1, 1, 1, DateTimeZone.forID("Asia/Shanghai")),
-                bean.getJodaDateTime());
+                bean.jodaDateTime);
     }
 
     // Context time zone same as JVM default one: no override needed, same result
@@ -572,12 +457,10 @@ public class DateTimeDeserTest extends JodaTestBase
     public void testDateTimeDeserWithoutOffsetDefaultZoneWithoutAdjust() throws IOException
     {
         final DateTimeZone tz = DateTimeZone.getDefault();
-        ObjectMapper mapper = jodaMapperBuilder(tz.toTimeZone())
-                .disable(DateTimeFeature.ADJUST_DATES_TO_CONTEXT_TIME_ZONE)
-                .build();
+        ObjectMapper mapper = mapperWithoutAdjust(tz.toTimeZone());
         assertEquals(new DateTime(2020, 1, 1, 0, 0, 0, tz),
-                mapper.readValue(quote("2020-01-01T00:00:00"), DateTime.class));
+                mapper.readValue(q("2020-01-01T00:00:00"), DateTime.class));
         assertEquals(new DateTime(2020, 1, 1, 0, 0, 0, DateTimeZone.forOffsetHours(3)),
-                mapper.readValue(quote("2020-01-01T00:00:00+03:00"), DateTime.class));
+                mapper.readValue(q("2020-01-01T00:00:00+03:00"), DateTime.class));
     }
 }

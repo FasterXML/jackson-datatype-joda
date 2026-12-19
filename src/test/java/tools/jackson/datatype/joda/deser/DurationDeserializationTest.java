@@ -1,19 +1,13 @@
 package tools.jackson.datatype.joda.deser;
 
-import java.io.IOException;
 import java.util.Map;
 
 import org.joda.time.Duration;
 
 import org.junit.jupiter.api.Test;
 
-import com.fasterxml.jackson.annotation.JsonTypeInfo;
-
 import tools.jackson.core.type.TypeReference;
-
 import tools.jackson.databind.ObjectMapper;
-import tools.jackson.databind.ObjectReader;
-import tools.jackson.databind.exc.InvalidFormatException;
 import tools.jackson.databind.exc.MismatchedInputException;
 import tools.jackson.datatype.joda.JodaTestBase;
 
@@ -21,128 +15,48 @@ import static org.junit.jupiter.api.Assertions.*;
 
 public class DurationDeserializationTest extends JodaTestBase
 {
-    @JsonTypeInfo(use = JsonTypeInfo.Id.CLASS, include = JsonTypeInfo.As.WRAPPER_ARRAY)
-    private static interface ObjectConfiguration {
-    }
-
-    /*
-    /**********************************************************
-    /* Test methods
-    /**********************************************************
-     */
-
-    private final ObjectMapper MAPPER = mapperWithModule();
-    private final ObjectReader READER = MAPPER.readerFor(Duration.class);
+    private final static ObjectMapper MAPPER = mapperWithModule();
 
     @Test
-    public void testDurationDeserFromInt() throws IOException
+    public void testDurationDeser() throws Exception
     {
-        Duration d = READER.readValue("1234");
-        assertEquals(1234, d.getMillis());
-    }
+        assertEquals(new Duration(1234), MAPPER.readValue("1234", Duration.class));
+        assertEquals(new Duration(1234), MAPPER.readValue(q("PT1.234S"), Duration.class));
+        // [datatype-joda#90]: Possibly support wider set of representations
+        assertEquals(Duration.standardMinutes(60), MAPPER.readValue(q("PT1H"), Duration.class));
+        assertEquals(Duration.standardMinutes(4 * 60 + 30),
+                MAPPER.readValue(q("PT4H30M"), Duration.class));
 
-    @Test
-    public void testDurationDeserFromString() throws IOException
-    {
-        Duration d = READER.readValue(quote("PT1.234S"));
-        assertEquals(1234, d.getMillis());
-    }
-
-    @Test
-    public void testDurationRoundtrip() throws IOException
-    {
         Duration d = new Duration(5513);
-        assertEquals(d, READER.readValue(MAPPER.writeValueAsString(d)));
+        assertEquals(d, MAPPER.readValue(MAPPER.writeValueAsString(d), Duration.class));
+
+        verifyReadFromEmptyString(Duration.class);
     }
 
     @Test
-    public void testDurationFailsDeserializingUnexpectedType() throws IOException
+    public void testDurationFailsDeserializingUnexpectedType() throws Exception
     {
-        try {
-            READER.readValue("{\"foo\":1234}");
-            fail();
-        } catch (MismatchedInputException e) {
-            verifyException(e, "Cannot deserialize value of type `org.joda.time.Duration`");
-            verifyException(e, "from Object value");
-        }
+        verifyReadFails(MismatchedInputException.class, MAPPER, "{\"foo\":1234}", Duration.class,
+                "Cannot deserialize value of type `org.joda.time.Duration`", "from Object value");
     }
 
     @Test
-    public void testDurationDeserFromIntWithTypeInfo() throws IOException
+    public void testDurationDeserFromIntWithTypeInfo() throws Exception
     {
         ObjectMapper mapper = mapperWithModuleBuilder()
-                .addMixIn(Duration.class, ObjectConfiguration.class)
+                .addMixIn(Duration.class, MixinForPolymorphism.class)
                 .build();
-        Duration d = mapper.readValue("[\"org.joda.time.Duration\",1234]", Duration.class);
-        assertEquals(1234, d.getMillis());
+        assertEquals(new Duration(1234),
+                mapper.readValue("[\"org.joda.time.Duration\",1234]", Duration.class));
     }
 
-    /*
-    /**********************************************************
-    /* Test methods, key deserialization
-    /**********************************************************
-     */
-
     @Test
-    public void testDurationKeyDeserialize() throws IOException
+    public void testDurationKeyDeserialize() throws Exception
     {
-        final String json = "{" + quote("PT60s") + ":0}";
-        final Map<Duration,?> map = MAPPER.readValue(json,
+        final Map<Duration,?> map = MAPPER.readValue(a2q("{'PT60s':0,'PT4H30M':0}"),
                 new TypeReference<Map<Duration, String>>() { });
-        assertNotNull(map);
+        assertEquals(2, map.size());
         assertTrue(map.containsKey(Duration.standardMinutes(1L)));
-    }
-
-    /*
-    /**********************************************************
-    /* Test methods, alternate representations
-    /**********************************************************
-     */
-
-    // [datatype-joda#90]: Possibly support wider set of representations
-
-    @Test
-    public void testDurationAltFromString() throws IOException
-    {
-        Duration d = MAPPER.readValue(quote("PT1H"), Duration.class);
-        assertEquals(60, d.getStandardMinutes());
-
-        d = MAPPER.readValue(quote("PT4H30M"), Duration.class);
-        assertEquals(4 * 60 + 30, d.getStandardMinutes());
-    }
-
-    @Test
-    public void testDurationAltKeyDeserialize() throws IOException
-    {
-        final String json = "{" + quote("PT4H30M") + ":0}";
-        final Map<Duration,?> map = MAPPER.readValue(json,
-                new TypeReference<Map<Duration, String>>() { });
-        assertNotNull(map);
         assertTrue(map.containsKey(Duration.standardMinutes(4 * 60 + 30)));
-    }
-
-    /*
-    /**********************************************************
-    /* Coercion tests
-    /**********************************************************
-     */
-
-    // @since 2.12
-    @Test
-    public void testReadFromEmptyString() throws Exception
-    {
-        // By default, fine to deser from empty or blank
-        assertNull(READER.readValue(quote("")));
-        assertNull(READER.readValue(quote("    ")));
-
-        final ObjectMapper m = mapperWithFailFromEmptyString();
-        try {
-            m.readerFor(Duration.class)
-                .readValue(quote(""));
-            fail("Should not pass");
-        } catch (InvalidFormatException e) {
-            verifyException(e, "Cannot coerce empty String");
-            verifyException(e, Duration.class.getName());
-        }
     }
 }
