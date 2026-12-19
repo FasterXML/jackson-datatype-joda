@@ -50,7 +50,14 @@ After switching between 2.x and 3.x branches, run `clean` first: sources generat
 
 ## Testing
 
-JUnit 5. `JodaTestBase` provides mapper builder helpers and utilities. Tests are grouped under `ser/` and `deser/`, plus top-level tests (annotations, `ModuleSPIMetadataTest` for SPI/module metadata, `JDKSerializabilityTest`, `TestVersions`).
+JUnit 5. Tests are grouped under `ser/` and `deser/`, plus top-level tests (`DateTimeTest`, `TimeZoneTest`, `JsonFormatTest` for `@JsonFormat` handling, `ModuleSPIMetadataTest` for SPI/module metadata, `JDKSerializabilityTest`, `TestVersions`).
+
+`JodaTestBase` provides shared mappers and helpers; prefer these over building new mappers or writing try/fail/catch blocks:
+
+- `mapperWithModule()`, `mapperWithModule(zone)`, `mapperWithoutAdjust(zone)`, `mapperWithFailFromEmptyString()` return **shared** (immutable) mappers. To change a feature or time zone use `ObjectReader`/`ObjectWriter`; for other configuration, `mapperWithModuleBuilder()`.
+- `verifyReadFails()`, `verifyInvalidFormat()` verify exception type and message (ALL given substrings must match, unlike with `verifyException()`).
+
+Add tests to the existing class for the type or feature, instead of a new class per issue. Many small test classes were combined in `3.x` (#224): when merging test changes forward from earlier branches, move them to the combined class instead of restoring the removed one.
 
 Tests run on the module path using `src/test/java/module-info.java`. **A new test package must be added there as an `opens` entry**, or JUnit can't access it.
 
