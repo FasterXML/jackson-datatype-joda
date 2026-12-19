@@ -23,7 +23,7 @@ import tools.jackson.datatype.joda.ser.IntervalSerializer;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-// [datatype-joda#98]: `@JsonFormat(pattern)` must not discard the time zone of the
+// [datatype-joda#220]: `@JsonFormat(pattern)` must not discard the time zone of the
 // format it replaces, or date/time values without offset are resolved (and written)
 // using the JVM default time zone instead of the configured one
 public class JsonFormatPatternTimeZoneTest extends JodaTestBase
