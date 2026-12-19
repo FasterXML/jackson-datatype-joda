@@ -69,7 +69,9 @@ public class JacksonJodaPeriodFormat extends JacksonJodaFormatBase
     }
 
     public JacksonJodaPeriodFormat withLocale(Locale locale) {
-        if ((locale == null) || (_locale != null && _locale.equals(locale))) {
+        // [datatype-joda#223]: only short-circuit if already explicit: locale that is
+        // same as (non-explicit) JVM default must still become explicit
+        if ((locale == null) || (_explicitLocale && locale.equals(_locale))) {
             return this;
         }
         return new JacksonJodaPeriodFormat(this, locale);
