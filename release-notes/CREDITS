@@ -50,3 +50,6 @@ Jooyoung Pyoung (@anthologia)
 @kali834x
  * Fixed #220: Retain format time zone when `@JsonFormat` pattern is applied
   [3.4.0]
+ * Fixed #223: `@JsonFormat(locale)` equal to JVM default locale is not treated as
+   explicit, gets replaced by context locale
+  [3.4.0]
