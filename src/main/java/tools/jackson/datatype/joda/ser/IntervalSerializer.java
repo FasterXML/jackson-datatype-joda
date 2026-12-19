@@ -43,7 +43,8 @@ public class IntervalSerializer extends JodaDateSerializerBase<Interval>
         String repr;
 
         if (_serializationShape(ctxt) == FORMAT_STRING) {
-            DateTimeFormatter f = _format.createFormatter(ctxt);
+            DateTimeFormatter f = _format.createFormatterWithTimeZoneOverride(ctxt,
+                    interval.getStart().getZone());
             repr = f.print(interval.getStart()) + "/" + f.print(interval.getEnd());
         } else {
             // !!! TODO: maybe allow textual format too?
