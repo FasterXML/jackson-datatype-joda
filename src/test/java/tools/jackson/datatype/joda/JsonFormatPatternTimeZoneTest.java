@@ -12,6 +12,7 @@ import com.fasterxml.jackson.annotation.JsonFormat;
 
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.ValueDeserializer;
+import tools.jackson.databind.cfg.DateTimeFeature;
 import tools.jackson.databind.module.SimpleModule;
 import tools.jackson.datatype.joda.cfg.FormatConfig;
 import tools.jackson.datatype.joda.cfg.JacksonJodaDateFormat;
@@ -49,6 +50,13 @@ public class JsonFormatPatternTimeZoneTest extends JodaTestBase
 
         protected PatternInterval() { }
         public PatternInterval(Interval v) { value = v; }
+    }
+
+    static class PatternAndZoneInterval {
+        @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss", timezone = "Asia/Taipei")
+        public Interval value;
+
+        public PatternAndZoneInterval(Interval v) { value = v; }
     }
 
     // 2020-01-01T00:00:00Z
@@ -89,6 +97,19 @@ public class JsonFormatPatternTimeZoneTest extends JodaTestBase
         assertEquals(DateTimeZone.UTC, format.rawFormatter().getZone());
     }
 
+    // Not all Joda zones can be converted to JDK time zone and back: offset with
+    // seconds is one that can not
+    @Test
+    public void testPatternRetainsNonJdkTimeZone() throws Exception
+    {
+        DateTimeZone zone = DateTimeZone.forOffsetMillis(28830000);
+        assertEquals("+08:00:30", zone.getID());
+        JacksonJodaDateFormat format = new JacksonJodaDateFormat(
+                ISODateTimeFormat.dateTime().withZone(zone))
+                .withFormat("yyyy-MM-dd HH:mm:ss");
+        assertEquals(zone, format.rawFormatter().getZone());
+    }
+
     @Test
     public void testDeserWithPatternUsesFormatTimeZone() throws Exception
     {
@@ -102,6 +123,34 @@ public class JsonFormatPatternTimeZoneTest extends JodaTestBase
     {
         _verifySer(TAIPEI, "2020-01-01 08:00:00", "2020-01-01 08:00:01");
         _verifySer(PARIS, "2020-01-01 01:00:00", "2020-01-01 01:00:01");
+    }
+
+    // Without `WRITE_DATES_WITH_CONTEXT_TIME_ZONE`, `Interval` is written using its own
+    // zone, whether context zone is same as that of the default format (UTC) or not
+    @Test
+    public void testIntervalWithPatternUsesOwnTimeZone() throws Exception
+    {
+        Interval interval = new Interval(TIMESTAMP, TIMESTAMP + 1000L, PARIS);
+        for (DateTimeZone contextZone : new DateTimeZone[] { DateTimeZone.UTC, TAIPEI }) {
+            ObjectMapper mapper = jodaMapperBuilder(contextZone.toTimeZone())
+                    .disable(DateTimeFeature.WRITE_DATES_WITH_CONTEXT_TIME_ZONE)
+                    .build();
+            assertEquals(a2q("{'value':'2020-01-01 01:00:00/2020-01-01 01:00:01'}"),
+                    mapper.writeValueAsString(new PatternInterval(interval)),
+                    "Context zone "+contextZone);
+        }
+    }
+
+    // But explicit `@JsonFormat(timezone)` has precedence over zone of the value
+    @Test
+    public void testIntervalWithPatternAndExplicitTimeZone() throws Exception
+    {
+        ObjectMapper mapper = jodaMapperBuilder(DateTimeZone.UTC.toTimeZone())
+                .disable(DateTimeFeature.WRITE_DATES_WITH_CONTEXT_TIME_ZONE)
+                .build();
+        assertEquals(a2q("{'value':'2020-01-01 08:00:00/2020-01-01 08:00:01'}"),
+                mapper.writeValueAsString(new PatternAndZoneInterval(
+                        new Interval(TIMESTAMP, TIMESTAMP + 1000L, PARIS))));
     }
 
     private void _verifyDeser(DateTimeZone zone, long expMillis) throws Exception

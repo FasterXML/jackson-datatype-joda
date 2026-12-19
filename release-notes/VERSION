@@ -9,6 +9,9 @@ Major version: 3 (for earlier, see VERSION-2.x)
 
 #220: `@JsonFormat(pattern)` drops format time zone, making `DateTime`/`Instant`
   (de)serialization depend on JVM default time zone
+  NOTE: with `WRITE_DATES_WITH_CONTEXT_TIME_ZONE` disabled, textual `Interval`
+  values are now written using their own time zone (unless `@JsonFormat(timezone)`
+  specified), similar to `DateTime`
  (fixed by @kali834x)
 
 3.3.1 (13-Dec-2026)
