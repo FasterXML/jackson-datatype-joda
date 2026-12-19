@@ -27,23 +27,27 @@ public class JsonFormatLocaleSameAsDefaultTest extends JodaTestBase
     private final static Locale DEFAULT_LOCALE = FormatConfig.DEFAULT_LOCAL_DATEONLY_FORMAT
             .getLocale();
 
+    // Context locale: one that prints the month name differently from the default one
+    private final static Locale OTHER_LOCALE =
+            _print(Locale.GERMANY).equals(_print(DEFAULT_LOCALE)) ? Locale.FRANCE : Locale.GERMANY;
+
     @Test
     public void testSerWithFormatLocaleSameAsDefault() throws Exception
     {
         assertEquals(q(_print(DEFAULT_LOCALE)),
-                _mapper(_otherLocale()).writeValueAsString(DATE));
+                _mapper().writeValueAsString(DATE));
     }
 
     @Test
     public void testDeserWithFormatLocaleSameAsDefault() throws Exception
     {
         assertEquals(DATE,
-                _mapper(_otherLocale()).readValue(q(_print(DEFAULT_LOCALE)), LocalDate.class));
+                _mapper().readValue(q(_print(DEFAULT_LOCALE)), LocalDate.class));
     }
 
-    private ObjectMapper _mapper(Locale contextLocale) {
+    private ObjectMapper _mapper() {
         return mapperWithModuleBuilder()
-                .defaultLocale(contextLocale)
+                .defaultLocale(OTHER_LOCALE)
                 .withConfigOverride(LocalDate.class,
                         o -> o.setFormat(JsonFormat.Value.empty()
                                 .withPattern(PATTERN)
@@ -53,17 +57,5 @@ public class JsonFormatLocaleSameAsDefaultTest extends JodaTestBase
 
     private static String _print(Locale locale) {
         return DateTimeFormat.forPattern(PATTERN).withLocale(locale).print(DATE);
-    }
-
-    // JVM default locale is not known here, so the context locale to use is the
-    // first candidate that prints the month name differently from it
-    private static Locale _otherLocale() {
-        for (Locale loc : new Locale[] {
-                Locale.GERMANY, Locale.FRANCE, Locale.JAPAN, Locale.US }) {
-            if (!_print(loc).equals(_print(DEFAULT_LOCALE))) {
-                return loc;
-            }
-        }
-        throw new IllegalStateException("No candidate locale differs from "+DEFAULT_LOCALE);
     }
 }

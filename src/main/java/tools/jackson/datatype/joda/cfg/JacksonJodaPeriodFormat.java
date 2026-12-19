@@ -69,11 +69,9 @@ public class JacksonJodaPeriodFormat extends JacksonJodaFormatBase
     }
 
     public JacksonJodaPeriodFormat withLocale(Locale locale) {
-        // Must not short-circuit on non-explicit default locale, even if it is the same
-        // (otherwise annotation-specified locale that equals JVM default is not
-        // "explicit"); same as for time zone in [datatype-joda#194]
-        if ((locale == null)
-                || (_explicitLocale && _locale != null && _locale.equals(locale))) {
+        // [datatype-joda#223]: only short-circuit if already explicit: locale that is
+        // same as (non-explicit) JVM default must still become explicit
+        if ((locale == null) || (_explicitLocale && locale.equals(_locale))) {
             return this;
         }
         return new JacksonJodaPeriodFormat(this, locale);
