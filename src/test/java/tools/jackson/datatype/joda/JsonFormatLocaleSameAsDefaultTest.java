@@ -31,28 +31,26 @@ public class JsonFormatLocaleSameAsDefaultTest extends JodaTestBase
     private final static Locale OTHER_LOCALE =
             _print(Locale.GERMANY).equals(_print(DEFAULT_LOCALE)) ? Locale.FRANCE : Locale.GERMANY;
 
+    private final static ObjectMapper MAPPER = mapperWithModuleBuilder()
+            .defaultLocale(OTHER_LOCALE)
+            .withConfigOverride(LocalDate.class,
+                    o -> o.setFormat(JsonFormat.Value.empty()
+                            .withPattern(PATTERN)
+                            .withLocale(DEFAULT_LOCALE)))
+            .build();
+
     @Test
     public void testSerWithFormatLocaleSameAsDefault() throws Exception
     {
         assertEquals(q(_print(DEFAULT_LOCALE)),
-                _mapper().writeValueAsString(DATE));
+                MAPPER.writeValueAsString(DATE));
     }
 
     @Test
     public void testDeserWithFormatLocaleSameAsDefault() throws Exception
     {
         assertEquals(DATE,
-                _mapper().readValue(q(_print(DEFAULT_LOCALE)), LocalDate.class));
-    }
-
-    private ObjectMapper _mapper() {
-        return mapperWithModuleBuilder()
-                .defaultLocale(OTHER_LOCALE)
-                .withConfigOverride(LocalDate.class,
-                        o -> o.setFormat(JsonFormat.Value.empty()
-                                .withPattern(PATTERN)
-                                .withLocale(DEFAULT_LOCALE)))
-                .build();
+                MAPPER.readValue(q(_print(DEFAULT_LOCALE)), LocalDate.class));
     }
 
     private static String _print(Locale locale) {
