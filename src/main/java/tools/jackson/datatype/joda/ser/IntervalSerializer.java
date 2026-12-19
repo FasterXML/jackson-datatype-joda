@@ -43,11 +43,8 @@ public class IntervalSerializer extends JodaDateSerializerBase<Interval>
         String repr;
 
         if (_serializationShape(ctxt) == FORMAT_STRING) {
-            // Own zone of the value only used if `WRITE_DATES_WITH_CONTEXT_TIME_ZONE`
-            // disabled, and no explicit zone (`@JsonFormat(timezone)`) specified
-            DateTimeZone ownZone = _format.isTimezoneExplicit()
-                    ? null : interval.getStart().getZone();
-            DateTimeFormatter f = _format.createFormatterWithTimeZoneOverride(ctxt, ownZone);
+            DateTimeFormatter f = _format.createFormatterWithTimeZoneOverride(ctxt,
+                    interval.getStart().getZone());
             repr = f.print(interval.getStart()) + "/" + f.print(interval.getEnd());
         } else {
             // !!! TODO: maybe allow textual format too?

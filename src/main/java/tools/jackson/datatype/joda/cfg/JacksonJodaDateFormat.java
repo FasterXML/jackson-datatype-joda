@@ -269,25 +269,26 @@ public class JacksonJodaDateFormat extends JacksonJodaFormatBase
     }
 
     /**
-     * Creates a formatter with the specified timezone from the value if any.
+     * Creates a formatter with the specified timezone from the value if any:
+     * only used if {@link DateTimeFeature#WRITE_DATES_WITH_CONTEXT_TIME_ZONE} is
+     * disabled and this format has no explicitly specified time zone.
      *
      * [dataformat-joda#92] DateTime serialization result is not same as Java 8 ZonedDateTime
      */
     public DateTimeFormatter createFormatterWithTimeZoneOverride(SerializationContext ctxt, DateTimeZone tzOverride)
     {
         DateTimeFormatter formatter = createFormatterWithLocale(ctxt);
-        if (!_explicitTimezone) {
-            TimeZone tz = ctxt.getTimeZone();
-            if ((tz != null) && !tz.equals(_jdkTimezone)) {
-                formatter = formatter.withZone(DateTimeZone.forTimeZone(tz));
-            }
+        // Explicit time zone (`@JsonFormat(timezone)`) has precedence over others
+        if (_explicitTimezone) {
+            return formatter;
         }
-        if (tzOverride != null) {
-            if (!ctxt.isEnabled(DateTimeFeature.WRITE_DATES_WITH_CONTEXT_TIME_ZONE)) {
-                if ((_jdkTimezone == null) || !tzOverride.toTimeZone().equals(_jdkTimezone)) {
-                    formatter = formatter.withZone(tzOverride);
-                }
-            }
+        if ((tzOverride != null)
+                && !ctxt.isEnabled(DateTimeFeature.WRITE_DATES_WITH_CONTEXT_TIME_ZONE)) {
+            return formatter.withZone(tzOverride);
+        }
+        TimeZone tz = ctxt.getTimeZone();
+        if ((tz != null) && !tz.equals(_jdkTimezone)) {
+            formatter = formatter.withZone(DateTimeZone.forTimeZone(tz));
         }
         return formatter;
     }
