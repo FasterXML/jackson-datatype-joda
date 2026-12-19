@@ -123,6 +123,19 @@ public class JsonFormatPatternTimeZoneTest extends JodaTestBase
                 ISODateTimeFormat.dateTimeParser().withZone(PARIS)), PARIS);
     }
 
+    // Explicitly specified time zone has precedence over that of the formatter
+    @Test
+    public void testPatternRetainsExplicitTimeZoneOverFormatterZone() throws Exception
+    {
+        JacksonJodaDateFormat format = new JacksonJodaDateFormat(
+                FormatConfig.DEFAULT_DATETIME_PARSER.withTimeZone(TAIPEI.toTimeZone()),
+                DateTimeFormat.forPattern("yyyy-MM-dd").withZone(PARIS))
+                .withFormat("yyyy-MM-dd HH:mm:ss");
+        assertTrue(format.isTimezoneExplicit());
+        assertEquals(TAIPEI, format.getTimeZone());
+        assertEquals(TAIPEI, format.rawFormatter().getZone());
+    }
+
     private void _verifyZonelessFormatter(JacksonJodaDateFormat base, DateTimeZone expZone)
     {
         JacksonJodaDateFormat format = new JacksonJodaDateFormat(base,

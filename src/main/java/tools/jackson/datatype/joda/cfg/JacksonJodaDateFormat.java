@@ -174,9 +174,10 @@ public class JacksonJodaDateFormat extends JacksonJodaFormatBase
         // or not -- since a pattern/style formatter has none of its own, and
         // `createParser()`/`createFormatter...()` only override it when the context
         // zone differs (Joda would otherwise fall back to the JVM default zone)
-        // NOTE: copy Joda zone as-is if possible, since not all can be converted from
-        // JDK time zone; but formatter passed to constructor may not have one
-        DateTimeZone tz = _formatter.getZone();
+        // NOTE: unless explicitly set, copy Joda zone as-is if possible, since not all can
+        // be converted from JDK time zone; but formatter passed to constructor may not
+        // have one
+        DateTimeZone tz = _explicitTimezone ? null : _formatter.getZone();
         if (tz == null) {
             tz = getTimeZone();
         }
