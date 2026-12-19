@@ -110,13 +110,13 @@ jobs:
         CI_DEPLOY_PASSWORD: ${{ secrets.CENTRAL_DEPLOY_PASSWORD }}
         # MAVEN_GPG_PASSPHRASE: ${{ secrets.MAVEN_GPG_PASSPHRASE }}
       run: ./mvnw -B -q -ff -DskipTests -ntp source:jar deploy
-    # Also run for pull requests, for Codecov to show coverage changes. Ones from forks
-    # have no access to secrets: for those Codecov allows upload without token
+    # Only for pushes to regular branches: coverage of pull requests is not to be sent
+    # to Codecov
     - name: Generate code coverage
-      if: ${{ matrix.snapshot && endsWith(steps.projectVersion.outputs.version, '-SNAPSHOT') }}
+      if: ${{ github.event_name != 'pull_request' && matrix.snapshot && endsWith(steps.projectVersion.outputs.version, '-SNAPSHOT') }}
       run: ./mvnw -B -q -ff -ntp jacoco:report
     - name: Publish code coverage
-      if: ${{ matrix.snapshot && endsWith(steps.projectVersion.outputs.version, '-SNAPSHOT') }}
+      if: ${{ github.event_name != 'pull_request' && matrix.snapshot && endsWith(steps.projectVersion.outputs.version, '-SNAPSHOT') }}
       uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
       with:
         token: ${{ secrets.CODECOV_TOKEN }}
