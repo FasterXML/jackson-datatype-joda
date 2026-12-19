@@ -4,6 +4,7 @@ import org.joda.time.DateTime;
 import org.joda.time.DateTimeZone;
 import org.joda.time.Instant;
 import org.joda.time.Interval;
+import org.joda.time.format.DateTimeFormat;
 import org.joda.time.format.ISODateTimeFormat;
 
 import org.junit.jupiter.api.Test;
@@ -108,6 +109,27 @@ public class JsonFormatPatternTimeZoneTest extends JodaTestBase
                 ISODateTimeFormat.dateTime().withZone(zone))
                 .withFormat("yyyy-MM-dd HH:mm:ss");
         assertEquals(zone, format.rawFormatter().getZone());
+    }
+
+    // Formatter passed to constructor need not have time zone, even if base format does
+    @Test
+    public void testPatternRetainsBaseTimeZoneWithZonelessFormatter() throws Exception
+    {
+        // First: explicitly specified time zone
+        _verifyZonelessFormatter(FormatConfig.DEFAULT_DATETIME_PARSER
+                .withTimeZone(TAIPEI.toTimeZone()), TAIPEI);
+        // and then one from formatter of the base format
+        _verifyZonelessFormatter(new JacksonJodaDateFormat(
+                ISODateTimeFormat.dateTimeParser().withZone(PARIS)), PARIS);
+    }
+
+    private void _verifyZonelessFormatter(JacksonJodaDateFormat base, DateTimeZone expZone)
+    {
+        JacksonJodaDateFormat format = new JacksonJodaDateFormat(base,
+                DateTimeFormat.forPattern("yyyy-MM-dd"));
+        assertNull(format.rawFormatter().getZone());
+        assertEquals(expZone,
+                format.withFormat("yyyy-MM-dd HH:mm:ss").rawFormatter().getZone());
     }
 
     @Test
