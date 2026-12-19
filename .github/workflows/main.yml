@@ -90,7 +90,9 @@ jobs:
       run: ./mvnw -B -q -ff -ntp -DskipTests clean package
     - name: Test
       # Note: actual testing to use matrix-version of Joda
-      run: ./mvnw -B -q -ff -ntp -Dversion.joda=${{ matrix.joda_version }} surefire:test
+      # `jacoco:prepare-agent` needed as `surefire:test` alone does not run lifecycle
+      # phases (and so collects no data for "Generate code coverage")
+      run: ./mvnw -B -q -ff -ntp -Dversion.joda=${{ matrix.joda_version }} jacoco:prepare-agent surefire:test
     - name: Extract project Maven version
       id: projectVersion
       # Read straight from the pom (`yq` is preinstalled on runners): running
@@ -108,11 +110,13 @@ jobs:
         CI_DEPLOY_PASSWORD: ${{ secrets.CENTRAL_DEPLOY_PASSWORD }}
         # MAVEN_GPG_PASSPHRASE: ${{ secrets.MAVEN_GPG_PASSPHRASE }}
       run: ./mvnw -B -q -ff -DskipTests -ntp source:jar deploy
+    # Also run for pull requests, for Codecov to show coverage changes. Ones from forks
+    # have no access to secrets: for those Codecov allows upload without token
     - name: Generate code coverage
-      if: ${{ github.event_name != 'pull_request' && matrix.snapshot && endsWith(steps.projectVersion.outputs.version, '-SNAPSHOT') }}
+      if: ${{ matrix.snapshot && endsWith(steps.projectVersion.outputs.version, '-SNAPSHOT') }}
       run: ./mvnw -B -q -ff -ntp jacoco:report
     - name: Publish code coverage
-      if: ${{ github.event_name != 'pull_request' && matrix.snapshot && endsWith(steps.projectVersion.outputs.version, '-SNAPSHOT') }}
+      if: ${{ matrix.snapshot && endsWith(steps.projectVersion.outputs.version, '-SNAPSHOT') }}
       uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
       with:
         token: ${{ secrets.CODECOV_TOKEN }}
