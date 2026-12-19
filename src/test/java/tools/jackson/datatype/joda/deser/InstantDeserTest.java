@@ -14,8 +14,6 @@ import org.joda.time.ReadableInstant;
 
 import tools.jackson.core.JsonParser;
 import tools.jackson.databind.ObjectMapper;
-import tools.jackson.databind.cfg.DateTimeFeature;
-import tools.jackson.databind.exc.InvalidFormatException;
 import tools.jackson.datatype.joda.JodaTestBase;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -28,15 +26,15 @@ public class InstantDeserTest extends JodaTestBase
     /**********************************************************
      */
 
-    private final ObjectMapper MAPPER = mapperWithModule();
+    private final static ObjectMapper MAPPER = mapperWithModule();
 
     @Test
     public void testDeserReadableInstant() throws IOException {
-        ReadableInstant date = MAPPER.readValue(quote("1972-12-28T12:00:01.000+0000"), ReadableInstant.class);
+        ReadableInstant date = MAPPER.readValue(q("1972-12-28T12:00:01.000+0000"), ReadableInstant.class);
         assertNotNull(date);
         assertEquals("1972-12-28T12:00:01.000Z", date.toString());
 
-        assertNull(MAPPER.readValue(quote(""), ReadableInstant.class));
+        assertNull(MAPPER.readValue(q(""), ReadableInstant.class));
     }
 
     @Test
@@ -66,17 +64,17 @@ public class InstantDeserTest extends JodaTestBase
     @Test
     public void testDeserInstant() throws IOException
     {
-        Instant date = MAPPER.readValue(quote("1972-12-28T12:00:01.000Z"), Instant.class);
+        Instant date = MAPPER.readValue(q("1972-12-28T12:00:01.000Z"), Instant.class);
         assertNotNull(date);
         assertEquals("1972-12-28T12:00:01.000Z", date.toString());
 
-        assertNull(MAPPER.readValue(quote(""), Instant.class));
+        assertNull(MAPPER.readValue(q(""), Instant.class));
     }
 
     @Test
     public void testDeserInstantCustomFormat() throws IOException
     {
-        FormattedInstant input = MAPPER.readValue(aposToQuotes(
+        FormattedInstant input = MAPPER.readValue(a2q(
                 "{'value':'28/12/1972 12_34_56_789'}"),
                 FormattedInstant.class);
         DateTime date = input.value.toDateTime();
@@ -99,7 +97,7 @@ public class InstantDeserTest extends JodaTestBase
 
     private void _verifyTimestampString(String text, long expected) throws IOException
     {
-        try (JsonParser p = new UntypedScalarsParser(MAPPER.createParser(quote(text)))) {
+        try (JsonParser p = new UntypedScalarsParser(MAPPER.createParser(q(text)))) {
             assertEquals(expected, MAPPER.readValue(p, Instant.class).getMillis());
         }
     }
@@ -111,11 +109,9 @@ public class InstantDeserTest extends JodaTestBase
     {
         for (String zoneId : new String[] { "Asia/Kolkata", "America/Los_Angeles" }) {
             final DateTimeZone tz = DateTimeZone.forID(zoneId);
-            ObjectMapper mapper = jodaMapperBuilder(tz.toTimeZone())
-                    .disable(DateTimeFeature.ADJUST_DATES_TO_CONTEXT_TIME_ZONE)
-                    .build();
+            ObjectMapper mapper = mapperWithoutAdjust(tz.toTimeZone());
             assertEquals(new DateTime(2020, 1, 1, 0, 0, 0, tz).toInstant(),
-                    mapper.readValue(quote("2020-01-01T00:00:00"), Instant.class));
+                    mapper.readValue(q("2020-01-01T00:00:00"), Instant.class));
         }
     }
 
@@ -128,9 +124,7 @@ public class InstantDeserTest extends JodaTestBase
     @Test
     public void testDeserInstantWithoutOffsetExplicitZoneWithoutAdjust() throws IOException
     {
-        ObjectMapper mapper = jodaMapperBuilder(TimeZone.getTimeZone("America/Los_Angeles"))
-                .disable(DateTimeFeature.ADJUST_DATES_TO_CONTEXT_TIME_ZONE)
-                .build();
+        ObjectMapper mapper = mapperWithoutAdjust("America/Los_Angeles");
         ExplicitZoneBean bean = mapper.readValue("{\"value\":\"2020-01-01T00:00:00\"}",
                 ExplicitZoneBean.class);
         assertEquals(new DateTime(2020, 1, 1, 0, 0, 0, DateTimeZone.forID("Asia/Tokyo")).toInstant(),
@@ -142,11 +136,9 @@ public class InstantDeserTest extends JodaTestBase
     public void testDeserInstantWithoutOffsetDefaultZoneWithoutAdjust() throws IOException
     {
         final DateTimeZone tz = DateTimeZone.getDefault();
-        ObjectMapper mapper = jodaMapperBuilder(tz.toTimeZone())
-                .disable(DateTimeFeature.ADJUST_DATES_TO_CONTEXT_TIME_ZONE)
-                .build();
+        ObjectMapper mapper = mapperWithoutAdjust(tz.toTimeZone());
         assertEquals(new DateTime(2020, 1, 1, 0, 0, 0, tz).toInstant(),
-                mapper.readValue(quote("2020-01-01T00:00:00"), Instant.class));
+                mapper.readValue(q("2020-01-01T00:00:00"), Instant.class));
     }
 
     // Joda accepts years one past supported range, but instant calculation
@@ -154,20 +146,14 @@ public class InstantDeserTest extends JodaTestBase
     @Test
     public void testDeserFailsForOverflowingYear() throws IOException
     {
-        final ObjectMapper mapper = mapperWithModule();
         for (String value : new String[] {
                 "292278994-12-31T00:00:00Z",
                 "-292275055-01-01T00:00:00Z",
         }) {
-            try {
-                Instant result = mapper.readValue(quote(value), Instant.class);
-                fail("Should not pass, got: "+result);
-            } catch (InvalidFormatException e) {
-                verifyException(e, "instant out of supported range (overflow)");
-                assertEquals(value, e.getValue());
-            }
+            verifyInvalidFormat(MAPPER, q(value), Instant.class, value,
+                    "instant out of supported range (overflow)");
         }
         assertEquals(new Instant(Long.MAX_VALUE),
-                mapper.readValue(quote("292278994-08-17T07:12:55.807Z"), Instant.class));
+                MAPPER.readValue(q("292278994-08-17T07:12:55.807Z"), Instant.class));
     }
 }

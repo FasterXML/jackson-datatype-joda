@@ -1,7 +1,6 @@
 package tools.jackson.datatype.joda.deser;
 
 import java.io.IOException;
-import java.util.TimeZone;
 
 import org.junit.jupiter.api.Test;
 
@@ -11,45 +10,32 @@ import org.joda.time.Interval;
 import org.joda.time.chrono.ISOChronology;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
-import com.fasterxml.jackson.annotation.JsonTypeInfo;
 
 import tools.jackson.databind.DatabindException;
 import tools.jackson.databind.DeserializationContext;
 import tools.jackson.databind.ObjectMapper;
-import tools.jackson.databind.cfg.DateTimeFeature;
 import tools.jackson.databind.deser.DeserializationProblemHandler;
-import tools.jackson.databind.exc.InvalidFormatException;
 import tools.jackson.datatype.joda.JodaTestBase;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 public class IntervalDeserTest extends JodaTestBase
 {
-    @JsonTypeInfo(use = JsonTypeInfo.Id.CLASS, include = JsonTypeInfo.As.WRAPPER_ARRAY, property = "@class")
-    private static interface ObjectConfiguration {
-    }
-
     static class FormattedInterval {
         @JsonFormat(timezone = "Asia/Tokyo")
         public Interval interval;
     }
 
-    /*
-    /**********************************************************
-    /* Tests for Interval type
-    /**********************************************************
-     */
+    private final static ObjectMapper MAPPER = mapperWithModule();
 
     @Test
     public void testIntervalDeser() throws IOException
     {
-        final ObjectMapper mapper = mapperWithModule();
-
-        Interval interval = mapper.readValue(quote("1396439982-1396440001"), Interval.class);
+        Interval interval = MAPPER.readValue(q("1396439982-1396440001"), Interval.class);
         assertEquals(1396439982, interval.getStartMillis());
         assertEquals(1396440001, interval.getEndMillis());
 
-        interval = mapper.readValue(quote("-100-1396440001"), Interval.class);
+        interval = MAPPER.readValue(q("-100-1396440001"), Interval.class);
         assertEquals(-100, interval.getStartMillis());
         assertEquals(1396440001, interval.getEndMillis());
         
@@ -59,16 +45,16 @@ public class IntervalDeserTest extends JodaTestBase
     @Test
     public void testIntervalDeserWithTimeZone() throws IOException
     {
-        ObjectMapper mapper = mapperWithModule(TimeZone.getTimeZone("Europe/Paris"));
+        ObjectMapper mapper = mapperWithModule("Europe/Paris");
 
-        Interval interval = mapper.readValue(quote("1396439982-1396440001"), Interval.class);
+        Interval interval = mapper.readValue(q("1396439982-1396440001"), Interval.class);
         assertEquals(1396439982, interval.getStartMillis());
         assertEquals(1396440001, interval.getEndMillis());
         assertEquals(ISOChronology.getInstance(DateTimeZone.forID("Europe/Paris")), interval.getChronology());
 
-        mapper = mapperWithModule(TimeZone.getTimeZone("America/Los_Angeles"));
+        mapper = mapperWithModule("America/Los_Angeles");
 
-        interval = mapper.readValue(quote("-100-1396440001"), Interval.class);
+        interval = mapper.readValue(q("-100-1396440001"), Interval.class);
         assertEquals(-100, interval.getStartMillis());
         assertEquals(1396440001, interval.getEndMillis());
         assertEquals(ISOChronology.getInstance(DateTimeZone.forID("America/Los_Angeles")), interval.getChronology());
@@ -78,7 +64,7 @@ public class IntervalDeserTest extends JodaTestBase
     public void testIntervalDeserWithTypeInfo() throws IOException
     {
         ObjectMapper mapper = mapperWithModuleBuilder()
-                .addMixIn(Interval.class, ObjectConfiguration.class)
+                .addMixIn(Interval.class, MixinForPolymorphism.class)
                 .build();
         Interval interval= mapper.readValue("[\"org.joda.time.Interval\",\"1396439982-1396440001\"]", Interval.class);
         assertEquals(1396439982, interval.getStartMillis());
@@ -88,13 +74,10 @@ public class IntervalDeserTest extends JodaTestBase
     @Test
     public void testIntervalDeserFromIso8601WithTimezoneWithContextTimeZone() throws IOException
     {
-        final ObjectMapper mapper = mapperWithModuleBuilder()
-                .defaultTimeZone(TimeZone.getTimeZone("GMT-2:00"))
-                .enable(DateTimeFeature.ADJUST_DATES_TO_CONTEXT_TIME_ZONE)
-                .build();
+        final ObjectMapper mapper = mapperWithModule("GMT-2:00");
         final Interval expectedInterval = new Interval(1000, 2000, DateTimeZone.forOffsetHours(-2));
         final Interval actualInterval =
-                mapper.readValue(quote("1970-01-01T06:00:01.000+06:00/1970-01-01T06:00:02.000+06:00"), Interval.class);
+                mapper.readValue(q("1970-01-01T06:00:01.000+06:00/1970-01-01T06:00:02.000+06:00"), Interval.class);
 
         assertEquals(expectedInterval, actualInterval);
     }
@@ -102,12 +85,10 @@ public class IntervalDeserTest extends JodaTestBase
     @Test
     public void testIntervalDeserFromIso8601WithTimezoneWithoutContextTimeZone() throws IOException
     {
-        final ObjectMapper mapper = mapperWithModuleBuilder()
-                .disable(DateTimeFeature.ADJUST_DATES_TO_CONTEXT_TIME_ZONE)
-                .build();
+        final ObjectMapper mapper = mapperWithoutAdjust("UTC");
         final Interval expectedInterval = new Interval(1000, 2000, DateTimeZone.forOffsetHours(6));
         final Interval actualInterval =
-                mapper.readValue(quote("1970-01-01T06:00:01.000+06:00/1970-01-01T06:00:02.000+06:00"), Interval.class);
+                mapper.readValue(q("1970-01-01T06:00:01.000+06:00/1970-01-01T06:00:02.000+06:00"), Interval.class);
 
         assertEquals(expectedInterval, actualInterval);
     }
@@ -115,12 +96,9 @@ public class IntervalDeserTest extends JodaTestBase
     @Test
     public void testIntervalDeserFromIso8601WithTimezoneWithDefaultTimeZone() throws IOException
     {
-        final ObjectMapper mapper = mapperWithModuleBuilder()
-                .enable(DateTimeFeature.ADJUST_DATES_TO_CONTEXT_TIME_ZONE)
-                .build();
         final Interval expectedInterval = new Interval(1000, 2000, DateTimeZone.UTC);
         final Interval actualInterval =
-                mapper.readValue(quote("1970-01-01T06:00:01.000+06:00/1970-01-01T06:00:02.000+06:00"), Interval.class);
+                MAPPER.readValue(q("1970-01-01T06:00:01.000+06:00/1970-01-01T06:00:02.000+06:00"), Interval.class);
 
         assertEquals(expectedInterval, actualInterval);
     }
@@ -135,16 +113,15 @@ public class IntervalDeserTest extends JodaTestBase
             final Interval exp = new Interval(new DateTime(2020, 1, 1, 0, 0, 0, tz),
                     new DateTime(2020, 1, 2, 0, 0, 0, tz));
             for (boolean adjust : new boolean[] { true, false }) {
-                final ObjectMapper mapper = jodaMapperBuilder(tz.toTimeZone())
-                        .configure(DateTimeFeature.ADJUST_DATES_TO_CONTEXT_TIME_ZONE, adjust)
-                        .build();
+                final ObjectMapper mapper = adjust
+                        ? mapperWithModule(tz.toTimeZone()) : mapperWithoutAdjust(tz.toTimeZone());
                 for (String value : new String[] {
                         "2020-01-01T00:00:00/2020-01-02T00:00:00",
                         "2020-01-01/2020-01-02",
                         "2020-01-01T00:00:00/P1D",
                         "P1D/2020-01-02T00:00:00",
                 }) {
-                    assertEquals(exp, mapper.readValue(quote(value), Interval.class),
+                    assertEquals(exp, mapper.readValue(q(value), Interval.class),
                             "value '"+value+"', adjust: "+adjust);
                 }
             }
@@ -157,7 +134,7 @@ public class IntervalDeserTest extends JodaTestBase
         final DateTimeZone tokyo = DateTimeZone.forID("Asia/Tokyo");
         final Interval exp = new Interval(new DateTime(2020, 1, 1, 0, 0, 0, tokyo),
                 new DateTime(2020, 1, 2, 0, 0, 0, tokyo));
-        final ObjectMapper mapper = mapperWithModule(TimeZone.getTimeZone("America/Los_Angeles"));
+        final ObjectMapper mapper = mapperWithModule("America/Los_Angeles");
         FormattedInterval result = mapper.readValue(
                 "{\"interval\":\"2020-01-01T00:00:00/2020-01-02T00:00:00\"}",
                 FormattedInterval.class);
@@ -169,17 +146,15 @@ public class IntervalDeserTest extends JodaTestBase
     @Test
     public void testIntervalDeserFromMillisWithoutAdjust() throws IOException
     {
-        final ObjectMapper mapper = jodaMapperBuilder(TimeZone.getTimeZone("America/Los_Angeles"))
-                .disable(DateTimeFeature.ADJUST_DATES_TO_CONTEXT_TIME_ZONE)
-                .build();
-        Interval interval = mapper.readValue(quote("1396439982-1396440001"), Interval.class);
+        final ObjectMapper mapper = mapperWithoutAdjust("America/Los_Angeles");
+        Interval interval = mapper.readValue(q("1396439982-1396440001"), Interval.class);
         assertEquals(1396439982, interval.getStartMillis());
         assertEquals(1396440001, interval.getEndMillis());
         assertEquals(ISOChronology.getInstance(DateTimeZone.forID("America/Los_Angeles")),
                 interval.getChronology());
         // and same zone as for ISO form
         assertEquals(interval.getChronology(),
-                mapper.readValue(quote("2020-01-01/2020-01-02"), Interval.class).getChronology());
+                mapper.readValue(q("2020-01-01/2020-01-02"), Interval.class).getChronology());
     }
 
     // Our ISO parsing re-implements `Interval.parseWithOffset()` (which can not use
@@ -187,9 +162,7 @@ public class IntervalDeserTest extends JodaTestBase
     @Test
     public void testIntervalDeserSameAsJodaParseWithOffset() throws IOException
     {
-        final ObjectMapper mapper = jodaMapperBuilder(DateTimeZone.getDefault().toTimeZone())
-                .disable(DateTimeFeature.ADJUST_DATES_TO_CONTEXT_TIME_ZONE)
-                .build();
+        final ObjectMapper mapper = mapperWithoutAdjust(DateTimeZone.getDefault().toTimeZone());
         for (String value : new String[] {
                 "2020-01-01T00:00:00/2020-01-02T00:00:00",
                 "2020-01-01/2020-01-02",
@@ -214,11 +187,11 @@ public class IntervalDeserTest extends JodaTestBase
             } catch (IllegalArgumentException e) { }
             if (exp == null) {
                 try {
-                    mapper.readValue(quote(value), Interval.class);
+                    mapper.readValue(q(value), Interval.class);
                     fail("Should not pass for '"+value+"' (Joda fails)");
                 } catch (DatabindException e) { }
             } else {
-                assertEquals(exp, mapper.readValue(quote(value), Interval.class),
+                assertEquals(exp, mapper.readValue(q(value), Interval.class),
                         "value '"+value+"'");
             }
         }
@@ -227,7 +200,6 @@ public class IntervalDeserTest extends JodaTestBase
     @Test
     public void testIntervalDeserFailsForOverflowingPeriod() throws IOException
     {
-        final ObjectMapper mapper = mapperWithModule();
         for (String value : new String[] {
                 "2020-01-01T00:00:00Z/P2147483647Y",
                 "-292275054-01-01T00:00:00Z/P-2147483647Y",
@@ -237,14 +209,9 @@ public class IntervalDeserTest extends JodaTestBase
                 // overflow from applying offset, not period
                 "292278994-08-17T07:12:55.807-14:00/PT1S",
         }) {
-            try {
-                Interval result = mapper.readValue(quote(value), Interval.class);
-                fail("Should not pass, got: "+result);
-            } catch (InvalidFormatException e) {
-                verifyException(e, "Cannot deserialize value of type `org.joda.time.Interval` from String");
-                verifyException(e, "value out of range (overflow)");
-                assertEquals(value, e.getValue());
-            }
+            verifyInvalidFormat(MAPPER, q(value), Interval.class, value,
+                    "Cannot deserialize value of type `org.joda.time.Interval` from String",
+                    "value out of range (overflow)");
         }
     }
 
@@ -252,18 +219,12 @@ public class IntervalDeserTest extends JodaTestBase
     @Test
     public void testIntervalDeserFailsForOverflowingYear() throws IOException
     {
-        final ObjectMapper mapper = mapperWithModule();
         for (String value : new String[] {
                 "292278994-12-31T00:00:00Z/2020-01-01T00:00:00Z",
                 "2020-01-01T00:00:00Z/-292275055-01-01T00:00:00Z",
         }) {
-            try {
-                Interval result = mapper.readValue(quote(value), Interval.class);
-                fail("Should not pass, got: "+result);
-            } catch (InvalidFormatException e) {
-                verifyException(e, "value out of range (overflow)");
-                assertEquals(value, e.getValue());
-            }
+            verifyInvalidFormat(MAPPER, q(value), Interval.class, value,
+                    "value out of range (overflow)");
         }
     }
 
@@ -272,16 +233,10 @@ public class IntervalDeserTest extends JodaTestBase
     @Test
     public void testIntervalDeserFailsForOutOfRangeYear() throws IOException
     {
-        final ObjectMapper mapper = mapperWithModule();
         final String value = "2020-01-01T00:00:00Z/P300000000Y";
-        try {
-            Interval result = mapper.readValue(quote(value), Interval.class);
-            fail("Should not pass, got: "+result);
-        } catch (InvalidFormatException e) {
-            verifyException(e, "Cannot deserialize value of type `org.joda.time.Interval` from String");
-            verifyException(e, "for year must be in the range");
-            assertEquals(value, e.getValue());
-        }
+        verifyInvalidFormat(MAPPER, q(value), Interval.class, value,
+                "Cannot deserialize value of type `org.joda.time.Interval` from String",
+                "for year must be in the range");
     }
 
     // Problem handler gets to deal with all String value failures
@@ -304,27 +259,20 @@ public class IntervalDeserTest extends JodaTestBase
                 "200-100", // end before start
                 "0-9223372036854775808", // out of `long` range
         }) {
-            assertEquals(fallback, mapper.readValue(quote(value), Interval.class), value);
+            assertEquals(fallback, mapper.readValue(q(value), Interval.class), value);
         }
     }
 
     @Test
     public void testIntervalDeserFailsForOutOfRangeEpochMillis() throws IOException
     {
-        final ObjectMapper mapper = mapperWithModule();
         // start, end outside of `long` range for "start-end" (epoch millis) notation
         for (String[] input : new String[][] {
                 { "9223372036854775808-9223372036854775809", "9223372036854775808" },
                 { "0-9223372036854775808", "9223372036854775808" },
         }) {
-            final String value = input[0];
-            try {
-                Interval result = mapper.readValue(quote(value), Interval.class);
-                fail("Should not pass, got: "+result);
-            } catch (InvalidFormatException e) {
-                verifyException(e, "Failed to parse number from '"+input[1]+"'");
-                assertEquals(value, e.getValue());
-            }
+            verifyInvalidFormat(MAPPER, q(input[0]), Interval.class, input[0],
+                    "Failed to parse number from '"+input[1]+"'");
         }
     }
 }

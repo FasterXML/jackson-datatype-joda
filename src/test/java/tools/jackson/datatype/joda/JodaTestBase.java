@@ -1,8 +1,9 @@
 package tools.jackson.datatype.joda;
 
-import java.text.DateFormat;
 import java.util.Arrays;
+import java.util.Map;
 import java.util.TimeZone;
+import java.util.concurrent.ConcurrentHashMap;
 
 import org.joda.time.Instant;
 import org.joda.time.YearMonth;
@@ -11,12 +12,16 @@ import org.joda.time.MonthDay;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
 
+import tools.jackson.core.JacksonException;
 import tools.jackson.core.JsonParser;
 import tools.jackson.core.StreamReadCapability;
 import tools.jackson.core.util.JacksonFeatureSet;
 import tools.jackson.core.util.JsonParserDelegate;
+import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.cfg.CoercionAction;
 import tools.jackson.databind.cfg.CoercionInputShape;
+import tools.jackson.databind.cfg.DateTimeFeature;
+import tools.jackson.databind.exc.InvalidFormatException;
 import tools.jackson.databind.json.JsonMapper;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -64,6 +69,23 @@ public abstract class JodaTestBase
 
     /*
     /**********************************************************************
+    /* Shared mappers: immutable, so reused across tests
+    /**********************************************************************
+     */
+
+    private final static JsonMapper SHARED_MAPPER = mapperWithModuleBuilder().build();
+
+    private final static JsonMapper FAIL_FROM_EMPTY_STRING_MAPPER = mapperWithModuleBuilder()
+            .withCoercionConfigDefaults(cfg ->
+                cfg.setCoercion(CoercionInputShape.EmptyString, CoercionAction.Fail))
+            .build();
+
+    // Both keyed by time zone id
+    private final static Map<String, JsonMapper> MAPPERS = new ConcurrentHashMap<>();
+    private final static Map<String, JsonMapper> NO_ADJUST_MAPPERS = new ConcurrentHashMap<>();
+
+    /*
+    /**********************************************************************
     /* Factory methods
     /**********************************************************************
      */
@@ -73,35 +95,36 @@ public abstract class JodaTestBase
                 .addModule(new JodaModule());
     }
 
-    protected static JsonMapper.Builder jodaMapperBuilder(DateFormat df) {
-        return mapperWithModuleBuilder()
-                .defaultDateFormat(df);
-    }
-    
     protected static JsonMapper.Builder jodaMapperBuilder(TimeZone tz) {
         return mapperWithModuleBuilder()
                 .defaultTimeZone(tz);
     }
 
+    // NOTE: shared instance, as are ones from the other "mapperWith[out]Xxx()" methods
     protected static JsonMapper mapperWithModule() {
-        return mapperWithModuleBuilder().build();
-    }
-
-    protected static JsonMapper mapperWithModule(DateFormat df) {
-        return jodaMapperBuilder(df)
-                .build();
+        return SHARED_MAPPER;
     }
 
     protected static JsonMapper mapperWithModule(TimeZone tz) {
-        return jodaMapperBuilder(tz)
-                .build();
+        return MAPPERS.computeIfAbsent(tz.getID(), id -> jodaMapperBuilder(tz).build());
+    }
+
+    protected static JsonMapper mapperWithModule(String zoneId) {
+        return mapperWithModule(TimeZone.getTimeZone(zoneId));
+    }
+
+    protected static JsonMapper mapperWithoutAdjust(TimeZone tz) {
+        return NO_ADJUST_MAPPERS.computeIfAbsent(tz.getID(), id -> jodaMapperBuilder(tz)
+                .disable(DateTimeFeature.ADJUST_DATES_TO_CONTEXT_TIME_ZONE)
+                .build());
+    }
+
+    protected static JsonMapper mapperWithoutAdjust(String zoneId) {
+        return mapperWithoutAdjust(TimeZone.getTimeZone(zoneId));
     }
 
     protected static JsonMapper mapperWithFailFromEmptyString() {
-        return mapperWithModuleBuilder()
-                .withCoercionConfigDefaults(cfg ->
-                    cfg.setCoercion(CoercionInputShape.EmptyString, CoercionAction.Fail)
-                ).build();
+        return FAIL_FROM_EMPTY_STRING_MAPPER;
     }
 
     /*
@@ -110,6 +133,36 @@ public abstract class JodaTestBase
     /**********************************************************************
      */
 
+    // Verifies that read fails with given type of exception, with message that has
+    // ALL of given substrings
+    protected <X extends JacksonException> X verifyReadFails(Class<X> excType,
+            ObjectMapper mapper, String json, Class<?> valueType, String... expMsgs)
+    {
+        X e = assertThrows(excType, () -> mapper.readValue(json, valueType),
+                () -> "For "+valueType.getName()+" from: "+json);
+        for (String msg : expMsgs) {
+            verifyException(e, msg);
+        }
+        return e;
+    }
+
+    protected InvalidFormatException verifyInvalidFormat(ObjectMapper mapper, String json,
+            Class<?> valueType, Object expValue, String... expMsgs)
+    {
+        InvalidFormatException e = verifyReadFails(InvalidFormatException.class,
+                mapper, json, valueType, expMsgs);
+        assertEquals(expValue, e.getValue());
+        return e;
+    }
+
+    // By default empty and blank Strings are read as `null`; but may be configured to fail
+    protected void verifyReadFromEmptyString(Class<?> valueType)
+    {
+        assertNull(SHARED_MAPPER.readValue(q(""), valueType));
+        assertNull(SHARED_MAPPER.readValue(q("    "), valueType));
+        verifyReadFails(InvalidFormatException.class, FAIL_FROM_EMPTY_STRING_MAPPER,
+                q(""), valueType, "Cannot coerce empty String", valueType.getName());
+    }
 
     /*
     /**********************************************************************

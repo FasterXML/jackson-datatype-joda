@@ -3,6 +3,9 @@ package tools.jackson.datatype.joda.deser;
 import java.util.Map;
 
 import org.joda.time.*;
+import org.joda.time.format.DateTimeFormatter;
+import org.joda.time.format.DateTimeParser;
+import org.joda.time.format.DateTimeParserBucket;
 
 import org.junit.jupiter.api.Test;
 
@@ -10,9 +13,14 @@ import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.DatabindException;
 import tools.jackson.databind.DeserializationContext;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ValueDeserializer;
 import tools.jackson.databind.deser.DeserializationProblemHandler;
 import tools.jackson.databind.exc.InvalidFormatException;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.module.SimpleModule;
 import tools.jackson.datatype.joda.JodaTestBase;
+import tools.jackson.datatype.joda.cfg.JacksonJodaDateFormat;
+import tools.jackson.datatype.joda.deser.key.LocalDateKeyDeserializer;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -20,7 +28,46 @@ import static org.junit.jupiter.api.Assertions.*;
 // `InvalidFormatException`, not raw Joda `IllegalArgumentException`
 public class InvalidStringDeserTest extends JodaTestBase
 {
-    private final ObjectMapper MAPPER = mapperWithModule();
+    private final static ObjectMapper MAPPER = mapperWithModule();
+
+    private final static String FAIL_MSG = "test overflow";
+
+    static class OverflowingParser implements DateTimeParser {
+        @Override
+        public int estimateParsedLength() { return 1; }
+
+        @Override
+        public int parseInto(DateTimeParserBucket bucket, String text, int position) {
+            throw new ArithmeticException(FAIL_MSG);
+        }
+    }
+
+    static class OverflowingKeyDeserializer extends LocalDateKeyDeserializer {
+        @Override
+        protected LocalDate deserialize(String key, DeserializationContext ctxt) {
+            return _parseKey(ctxt, LocalDate.class, key, k -> {
+                throw new ArithmeticException(FAIL_MSG);
+            });
+        }
+    }
+
+    private final static JacksonJodaDateFormat OVERFLOWING_FORMAT =
+            new JacksonJodaDateFormat(new DateTimeFormatter(null, new OverflowingParser()));
+
+    @SuppressWarnings("unchecked")
+    private final static ObjectMapper OVERFLOWING_MAPPER = JsonMapper.builder()
+            .addModule(new SimpleModule()
+                    .addDeserializer(DateTime.class,
+                            (ValueDeserializer<DateTime>) (ValueDeserializer<?>)
+                            new DateTimeDeserializer(DateTime.class, OVERFLOWING_FORMAT))
+                    .addDeserializer(Instant.class, new InstantDeserializer(OVERFLOWING_FORMAT))
+                    .addDeserializer(LocalDate.class, new LocalDateDeserializer(OVERFLOWING_FORMAT))
+                    .addDeserializer(LocalDateTime.class, new LocalDateTimeDeserializer(OVERFLOWING_FORMAT))
+                    .addDeserializer(LocalTime.class, new LocalTimeDeserializer(OVERFLOWING_FORMAT))
+                    .addDeserializer(MonthDay.class, new MonthDayDeserializer(OVERFLOWING_FORMAT))
+                    .addDeserializer(YearMonth.class, new YearMonthDeserializer(OVERFLOWING_FORMAT))
+                    .addKeyDeserializer(LocalDate.class, new OverflowingKeyDeserializer()))
+            .build();
 
     @Test
     public void testLocalDate() throws Exception
@@ -77,13 +124,8 @@ public class InvalidStringDeserTest extends JodaTestBase
         // years/months cannot be converted to Duration
         _verifyInvalid(Duration.class, "P1Y", "Invalid Duration value");
         _verifyInvalid(DateTimeZone.class, "Not/AZone", "not recognised");
-        try {
-            Object result = MAPPER.readValue("99", DateTimeZone.class);
-            fail("Should not pass, got: "+result);
-        } catch (InvalidFormatException e) {
-            verifyException(e, "Cannot deserialize value of type `org.joda.time.DateTimeZone` from number 99");
-            assertEquals(99, e.getValue());
-        }
+        verifyInvalidFormat(MAPPER, "99", DateTimeZone.class, 99,
+                "Cannot deserialize value of type `org.joda.time.DateTimeZone` from number 99");
     }
 
     @Test
@@ -107,15 +149,12 @@ public class InvalidStringDeserTest extends JodaTestBase
     @Test
     public void testAsProperty() throws Exception
     {
-        try {
-            Map<String, LocalDate> result = MAPPER.readValue(a2q("{'date':'2001-13-01'}"),
-                    new TypeReference<Map<String, LocalDate>>() { });
-            fail("Should not pass, got: "+result);
-        } catch (InvalidFormatException e) {
-            assertEquals("2001-13-01", e.getValue());
-            assertEquals(LocalDate.class, e.getTargetType());
-            assertEquals("date", e.getPath().get(0).getPropertyName());
-        }
+        InvalidFormatException e = assertThrows(InvalidFormatException.class,
+                () -> MAPPER.readValue(a2q("{'date':'2001-13-01'}"),
+                        new TypeReference<Map<String, LocalDate>>() { }));
+        assertEquals("2001-13-01", e.getValue());
+        assertEquals(LocalDate.class, e.getTargetType());
+        assertEquals("date", e.getPath().get(0).getPropertyName());
     }
 
     // Should allow `DeserializationProblemHandler` to provide replacement value
@@ -137,12 +176,8 @@ public class InvalidStringDeserTest extends JodaTestBase
                 .build();
         assertEquals(fallback, mapper.readValue(q("2001-13-01"), LocalDate.class));
         // but other types not handled
-        try {
-            Object result = mapper.readValue(q("25:00"), LocalTime.class);
-            fail("Should not pass, got: "+result);
-        } catch (InvalidFormatException e) {
-            verifyException(e, "Value 25 for hourOfDay must be in the range [0,23]");
-        }
+        verifyReadFails(InvalidFormatException.class, mapper, q("25:00"), LocalTime.class,
+                "Value 25 for hourOfDay must be in the range [0,23]");
     }
 
     // Joda exception retained as cause (for String, timestamp and Array values)
@@ -151,12 +186,9 @@ public class InvalidStringDeserTest extends JodaTestBase
     {
         for (String doc : new String[] { q("2019-02-30"), "[2019,2,30]",
                 String.valueOf(Long.MAX_VALUE) }) {
-            try {
-                Object result = MAPPER.readValue(doc, LocalDate.class);
-                fail("Should not pass, got: "+result);
-            } catch (InvalidFormatException e) {
-                assertInstanceOf(IllegalArgumentException.class, e.getCause(), "For: "+doc);
-            }
+            InvalidFormatException e = verifyReadFails(InvalidFormatException.class,
+                    MAPPER, doc, LocalDate.class);
+            assertInstanceOf(IllegalArgumentException.class, e.getCause(), "For: "+doc);
         }
     }
 
@@ -175,43 +207,74 @@ public class InvalidStringDeserTest extends JodaTestBase
                     }
                 })
                 .build();
-        try {
-            Object result = mapper.readValue(q("2019-02-30"), LocalDate.class);
-            fail("Should not pass, got: "+result);
-        } catch (DatabindException e) {
-            verifyException(e, "Handler failure");
-            assertNull(e.getCause());
-        }
+        assertNull(verifyReadFails(DatabindException.class, mapper, q("2019-02-30"),
+                LocalDate.class, "Handler failure").getCause());
     }
+
+    /*
+    /**********************************************************************
+    /* Test methods, `ArithmeticException` from Joda [datatype-joda#200]
+    /* (must also be reported as `InvalidFormatException`, not leaked as is. Since
+    /* default ISO parsers do not throw it for any input, a custom parser that
+    /* always throws is used)
+    /**********************************************************************
+     */
+
+    @Test
+    public void testOverflowForValues() throws Exception
+    {
+        _verifyInvalid(OVERFLOWING_MAPPER, DateTime.class, "2020-01-01", FAIL_MSG);
+        _verifyInvalid(OVERFLOWING_MAPPER, Instant.class, "2020-01-01", FAIL_MSG);
+        _verifyInvalid(OVERFLOWING_MAPPER, LocalDate.class, "2020-01-01", FAIL_MSG);
+        _verifyInvalid(OVERFLOWING_MAPPER, LocalDateTime.class, "2020-01-01", FAIL_MSG);
+        _verifyInvalid(OVERFLOWING_MAPPER, LocalTime.class, "10:00", FAIL_MSG);
+        _verifyInvalid(OVERFLOWING_MAPPER, MonthDay.class, "--01-01", FAIL_MSG);
+        _verifyInvalid(OVERFLOWING_MAPPER, YearMonth.class, "2020-01", FAIL_MSG);
+
+        // with valid zone id suffix
+        _verifyInvalid(OVERFLOWING_MAPPER, DateTime.class, "2020-01-01[UTC]", FAIL_MSG);
+        // not a valid zone id suffix (custom pattern may contain literal '[')
+        _verifyInvalid(OVERFLOWING_MAPPER, DateTime.class, "2020-01-01[UTC", FAIL_MSG);
+    }
+
+    @Test
+    public void testOverflowForKey() throws Exception
+    {
+        _verifyInvalidKey(OVERFLOWING_MAPPER, new TypeReference<Map<LocalDate, Integer>>() { },
+                LocalDate.class, "2020-01-01", FAIL_MSG);
+    }
+
+    /*
+    /**********************************************************************
+    /* Helper methods
+    /**********************************************************************
+     */
 
     private void _verifyInvalidKey(TypeReference<?> mapType, Class<?> keyType,
             String key, String expMsg)
-        throws Exception
     {
-        try {
-            Object result = MAPPER.readValue(a2q("{'"+key+"':1}"), mapType);
-            fail("Should not pass, got: "+result);
-        } catch (InvalidFormatException e) {
-            verifyException(e, "Cannot deserialize Map key of type `"+keyType.getName()+"`");
-            verifyException(e, expMsg);
-            assertEquals(key, e.getValue());
-            assertEquals(keyType, e.getTargetType());
-        }
+        _verifyInvalidKey(MAPPER, mapType, keyType, key, expMsg);
     }
 
-    private void _verifyInvalid(Class<?> type, String value, String expMsg)
-        throws Exception
+    private void _verifyInvalidKey(ObjectMapper mapper, TypeReference<?> mapType, Class<?> keyType,
+            String key, String expMsg)
     {
-        try {
-            Object result = MAPPER.readValue(q(value), type);
-            fail("Should not pass, got: "+result);
-        } catch (InvalidFormatException e) {
-            verifyException(e, "Cannot deserialize value of type `"+type.getName()+"` from String");
-            verifyException(e, expMsg);
-            assertEquals(value, e.getValue());
-            assertEquals(type, e.getTargetType());
-        } catch (DatabindException e) {
-            fail("Expected InvalidFormatException, got: "+e);
-        }
+        InvalidFormatException e = assertThrows(InvalidFormatException.class,
+                () -> mapper.readValue(a2q("{'"+key+"':1}"), mapType));
+        verifyException(e, "Cannot deserialize Map key of type `"+keyType.getName()+"`");
+        verifyException(e, expMsg);
+        assertEquals(key, e.getValue());
+        assertEquals(keyType, e.getTargetType());
+    }
+
+    private void _verifyInvalid(Class<?> type, String value, String expMsg) {
+        _verifyInvalid(MAPPER, type, value, expMsg);
+    }
+
+    private void _verifyInvalid(ObjectMapper mapper, Class<?> type, String value, String expMsg)
+    {
+        InvalidFormatException e = verifyInvalidFormat(mapper, q(value), type, value,
+                "Cannot deserialize value of type `"+type.getName()+"` from String", expMsg);
+        assertEquals(type, e.getTargetType());
     }
 }

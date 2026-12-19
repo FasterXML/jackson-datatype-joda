@@ -1,6 +1,8 @@
 package tools.jackson.datatype.joda;
 
 import java.io.IOException;
+import java.util.HashMap;
+import java.util.Map;
 
 import org.joda.time.DateTime;
 import org.joda.time.DateTimeZone;
@@ -10,8 +12,13 @@ import org.junit.jupiter.api.Test;
 import com.fasterxml.jackson.annotation.*;
 
 import tools.jackson.core.json.JsonWriteFeature;
+import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.annotation.JsonDeserialize;
+import tools.jackson.databind.annotation.JsonSerialize;
 import tools.jackson.databind.cfg.DateTimeFeature;
+import tools.jackson.datatype.joda.deser.DateTimeDeserializer;
+import tools.jackson.datatype.joda.ser.DateTimeSerializer;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -70,8 +77,10 @@ public class DateTimeTest extends JodaTestBase
         public DateTime dateTime;
     }
 
-    @JsonTypeInfo(use = JsonTypeInfo.Id.CLASS, include = JsonTypeInfo.As.WRAPPER_ARRAY, property = "@class")
-    public interface TypeInfoMixIn {
+    public static class AnnotatedDateTime {
+        @JsonSerialize(using = DateTimeSerializer.class)
+        @JsonDeserialize(using = DateTimeDeserializer.class)
+        public DateTime createdOn;
     }
 
     /*
@@ -80,7 +89,7 @@ public class DateTimeTest extends JodaTestBase
     /**********************************************************
      */
     
-    private final ObjectMapper MAPPER = mapperWithModule();
+    private final static ObjectMapper MAPPER = mapperWithModule();
 
     private final static ObjectMapper STRING_MAPPER = mapperWithModuleBuilder()
             .disable(JsonWriteFeature.ESCAPE_FORWARD_SLASHES)
@@ -115,12 +124,9 @@ public class DateTimeTest extends JodaTestBase
     @Test
     public void testAnnotationAsText() throws IOException
     {
-        ObjectMapper m = mapperWithModuleBuilder()
-                .configure(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS, false)
-                .build();
         // with annotations, doesn't matter if mapper configured to use timestamps
         assertEquals(aposToQuotes("{'date':'1970-01-01T00:00:00.000Z'}"),
-                m.writeValueAsString(new DateAsText(DATE_JAN_1_1970_UTC)));
+                STRING_MAPPER.writeValueAsString(new DateAsText(DATE_JAN_1_1970_UTC)));
     }
 
     // for [datatype-joda#70]
@@ -153,27 +159,16 @@ public class DateTimeTest extends JodaTestBase
     @Test
     public void testSerializationWithTypeInfo() throws IOException
     {
-        // let's use epoch time (Jan 1, 1970, UTC)
-        DateTime dt = new DateTime(0L, DateTimeZone.UTC);
-        // by default, dates use timestamp, so:
-        assertEquals("0", MAPPER.writer()
-                .with(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS).writeValueAsString(dt));
-
-        // but if re-configured, as regular ISO-8601 string
         ObjectMapper m = mapperWithModuleBuilder()
                 .configure(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS, false)
-                .addMixIn(DateTime.class, TypeInfoMixIn.class)
+                .addMixIn(DateTime.class, MixinForPolymorphism.class)
                 .build();
         assertEquals("[\"org.joda.time.DateTime\",\"1970-01-01T00:00:00.000Z\"]",
-                m.writeValueAsString(dt));
+                m.writeValueAsString(DATE_JAN_1_1970_UTC));
     }
 
     @Test
     public void testIso8601ThroughJoda() throws Exception {
-        ObjectMapper mapper = mapperWithModuleBuilder()
-                .disable(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
-                .build();
-
         java.text.DateFormat df = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss zzz");
         java.util.Date targetDate = df.parse("2000-01-01 00:00:00 UTC");
         Beanie expectedBean = new Beanie(new DateTime(targetDate.getTime()), targetDate);
@@ -182,10 +177,10 @@ public class DateTimeTest extends JodaTestBase
             "{\"jodaDateTime\":\"2000-01-01T00:00:00.000Z\","
                 // 19-Mar-2020, tatu: [databind#2167] changed this to...
                 + "\"javaUtilDate\":\"2000-01-01T00:00:00.000Z\"}";
-        String actualJSON = mapper.writeValueAsString(expectedBean);
+        String actualJSON = STRING_MAPPER.writeValueAsString(expectedBean);
         assertEquals(actualJSON, expectedJSON);
 
-        Beanie actualBean = mapper.readValue(actualJSON, Beanie.class);
+        Beanie actualBean = STRING_MAPPER.readValue(actualJSON, Beanie.class);
         assertEquals(actualBean.javaUtilDate, expectedBean.javaUtilDate);
         assertEquals(actualBean.jodaDateTime.getMillis(), expectedBean.jodaDateTime.getMillis());
 
@@ -271,5 +266,35 @@ public class DateTimeTest extends JodaTestBase
                 .build();
         String json = mapper.writeValueAsString(DATE_JAN_1_1970_UTC);
         assertEquals(quote("1970-01-01T00:00:00.000Z"), json);
+    }
+
+    // Can also specify (de)serializers with annotations, without registering module
+    @Test
+    public void testDateTimeViaAnnotation() throws Exception
+    {
+        ObjectMapper mapper = new ObjectMapper();
+        AnnotatedDateTime input = new AnnotatedDateTime();
+        input.createdOn = DateTime.now(DateTimeZone.UTC);
+        AnnotatedDateTime result = mapper.readValue(mapper.writeValueAsString(input),
+                AnnotatedDateTime.class);
+        assertEquals(input.createdOn, result.createdOn);
+    }
+
+    @Test
+    public void testDateTimeAsUntypedMapValue() throws Exception
+    {
+        final Map<String, Object> map = new HashMap<>();
+        map.put("A", new DateTime(DateTimeZone.UTC));
+        map.put("B", 0);
+
+        // with timestamps, should come out as longs...
+        final String json = MAPPER.writer()
+                .with(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
+                .writeValueAsString(map);
+        final Map<String, Object> result = MAPPER.readValue(json,
+                new TypeReference<Map<String, Object>>() { });
+        assertEquals(2, result.size());
+        assertEquals(Integer.valueOf(0), result.get("B"));
+        assertInstanceOf(Number.class, result.get("A"));
     }
 }

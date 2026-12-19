@@ -7,8 +7,6 @@ import org.junit.jupiter.api.Test;
 import org.joda.time.DateTime;
 import org.joda.time.DateTimeZone;
 
-import com.fasterxml.jackson.annotation.JsonTypeInfo;
-
 import tools.jackson.core.json.JsonWriteFeature;
 
 import tools.jackson.databind.*;
@@ -39,9 +37,6 @@ public class TimeZoneTest extends JodaTestBase
     private final DateTime DATE_JAN_1_1970_UTC = new DateTime(0L, DateTimeZone.UTC);
     private final DateTime DATE_JAN_1_1970_UTC_IN_AMERICA_LA = new DateTime(0L, AMERICA_LOS_ANGELES);
 
-    @JsonTypeInfo(use = JsonTypeInfo.Id.CLASS, include = JsonTypeInfo.As.WRAPPER_ARRAY, property = "@class")
-    private static interface TypeInfoMixIn {
-    }
     
     /*
     /**********************************************************
@@ -49,7 +44,7 @@ public class TimeZoneTest extends JodaTestBase
     /**********************************************************
      */
 
-    private final ObjectMapper MAPPER = mapperWithModuleBuilder()
+    private final static ObjectMapper MAPPER = mapperWithModuleBuilder()
             .disable(JsonWriteFeature.ESCAPE_FORWARD_SLASHES)
             .build();
 
@@ -113,9 +108,7 @@ public class TimeZoneTest extends JodaTestBase
         json = w.without(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
                 .writeValueAsString(input);
 
-        ObjectMapper mapper = mapperWithModuleBuilder()
-                .disable(DateTimeFeature.ADJUST_DATES_TO_CONTEXT_TIME_ZONE)
-                .build();
+        ObjectMapper mapper = mapperWithoutAdjust("UTC");
         result = mapper.readValue(json, DateTime.class);
         assertEquals(input.getMillis(), result.getMillis(), "Actual timepoints differ");
         assertEquals(input, result, "TimeZones differ");
@@ -152,9 +145,7 @@ public class TimeZoneTest extends JodaTestBase
         String firstOneAmStr = w.writeValueAsString(firstOneAm);
         String secondOneAmStr = w.writeValueAsString(secondOneAm);
 
-        ObjectMapper mapper = mapperWithModuleBuilder()
-                .disable(DateTimeFeature.ADJUST_DATES_TO_CONTEXT_TIME_ZONE)
-                .build();
+        ObjectMapper mapper = mapperWithoutAdjust("UTC");
 
         DateTime firstRoundTrip = mapper.readValue(firstOneAmStr, DateTime.class);
         DateTime secondRoundTrip = mapper.readValue(secondOneAmStr, DateTime.class);
@@ -173,7 +164,7 @@ public class TimeZoneTest extends JodaTestBase
         ObjectMapper m = mapperWithModuleBuilder()
                 .disable(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
                 .enable(DateTimeFeature.WRITE_DATES_WITH_ZONE_ID)
-                .addMixIn(DateTime.class, TypeInfoMixIn.class)
+                .addMixIn(DateTime.class, MixinForPolymorphism.class)
                 .build();
         assertEquals("[\"org.joda.time.DateTime\",\"1970-01-01T00:00:00.000Z[UTC]\"]",
                 m.writeValueAsString(DATE_JAN_1_1970_UTC));
