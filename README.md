@@ -6,8 +6,9 @@ of
 ## Status
 
 [![Build Status](https://travis-ci.org/FasterXML/jackson-datatype-joda.svg)](https://travis-ci.org/FasterXML/jackson-datatype-joda)
-[![Maven Central](https://maven-badges.herokuapp.com/maven-central/tools.jackson.datatype/jackson-datatype-joda/badge.svg)](https://maven-badges.herokuapp.com/maven-central/tools.jackson.datatype/jackson-datatype-joda/)
+[![Maven Central](https://img.shields.io/maven-central/v/tools.jackson.datatype/jackson-datatype-joda.svg)](https://central.sonatype.com/artifact/tools.jackson.datatype/jackson-datatype-joda)
 [![Javadoc](https://javadoc.io/badge/tools.jackson.datatype/jackson-datatype-joda.svg)](https://www.javadoc.io/doc/tools.jackson.datatype/jackson-datatype-joda)
+[![codecov.io](https://codecov.io/github/FasterXML/jackson-datatype-joda/coverage.svg?branch=3.x)](https://codecov.io/github/FasterXML/jackson-datatype-joda?branch=3.x)
 
 Module has been production-ready since version 2.0, and offers relatively extensive support for Joda datatypes.
 Contributions are always welcome -- not all types are yet supported; and we may want to support even wider alternative
