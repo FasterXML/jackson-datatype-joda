@@ -48,6 +48,5 @@ Jooyoung Pyoung (@anthologia)
   [3.3.0]
 
 @kali834x
- * Fixed #220: `@JsonFormat(pattern)` drops format time zone, making
-   `DateTime`/`Instant` (de)serialization depend on JVM default time zone
+ * Fixed #220: Retain format time zone when `@JsonFormat` pattern is applied
   [3.4.0]
