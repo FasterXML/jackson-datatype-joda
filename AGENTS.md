@@ -6,9 +6,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Jackson datatype module for serializing/deserializing [Joda-Time](https://www.joda.org/joda-time/) types (`DateTime`, `LocalDate`, `Duration`, `Period`, `Interval`, etc.).
 
-This file describes the **3.x line** (branches `3.0`, `3.1`, `3.2`, `3.x`): coordinates `tools.jackson.datatype:jackson-datatype-joda`, package `tools.jackson.datatype.joda`, Java 17 baseline, JPMS via `src/main/java/module-info.java`. Annotations still come from `com.fasterxml.jackson.annotation` (they were not renamed in 3.x).
+This file describes the **3.x line** (`3.x` and `3.N` branches): coordinates `tools.jackson.datatype:jackson-datatype-joda`, package `tools.jackson.datatype.joda`, Java 17 baseline, JPMS via `src/main/java/module-info.java`. Annotations still come from `com.fasterxml.jackson.annotation` (they were not renamed in 3.x).
 
-The 2.x line (`2.NN`, `2.x` branches) differs substantially: package `com.fasterxml.jackson.datatype.joda`, Java 8, `JodaModule extends SimpleModule`, `module-info` in `src/moditect/`, SPI file `META-INF/services/com.fasterxml.jackson.databind.Module`, plus `JodaMapper` and deprecated `DateMidnight` support (both removed in 3.x). **Check the current branch before editing.** Fixes are merged forward (e.g. `3.1` → `3.2` → `3.x`); release notes go in `release-notes/VERSION` (3.x) or `VERSION-2.x` (2.x).
+The 2.x line (`2.NN`, `2.x` branches) differs substantially: package `com.fasterxml.jackson.datatype.joda`, Java 8, `JodaModule extends SimpleModule`, `module-info` in `src/moditect/`, SPI file `META-INF/services/com.fasterxml.jackson.databind.Module`, plus `JodaMapper` and deprecated `DateMidnight` support (both removed in 3.x). **Check the current branch before editing.** Fixes are merged forward (`2.x` → `3.1` → `3.2` → `3.3` → `3.x`); release notes go in `release-notes/VERSION` (3.x) or `VERSION-2.x` (2.x).
 
 ## Build Commands
 
@@ -21,14 +21,19 @@ The 2.x line (`2.NN`, `2.x` branches) differs substantially: package `com.faster
 
 # Run a single test class / method
 ./mvnw test -Dtest=DateTimeTest
-./mvnw test -Dtest=DateTimeTest#testDateTimeDeserFromString
+./mvnw test -Dtest=DateTimeTest#testSerializationFeatureNoTimestamp
 
 # Test against a specific Joda-Time version (build first, then run surefire only)
 ./mvnw -B -q -ff -ntp -DskipTests clean package
-./mvnw -B -q -ff -ntp -Dversion.joda=2.10 surefire:test
+./mvnw -B -q -ff -ntp -Dversion.joda=2.12.7 surefire:test
 ```
 
-CI (`.github/workflows/main.yml`) runs Java 17/21/25 against Joda 2.12.7 (default, `version.joda` in `pom.xml`), 2.10 (minimum), and 2.13.0 (maximum). Code must stay compatible with Joda 2.10.
+CI (`.github/workflows/main.yml`) runs Java 17/21/25 against multiple Joda versions; default one is `version.joda` in `pom.xml`. Code must stay compatible with the minimum version tested:
+
+- `3.2` and later: 2.12.7 (minimum), 2.14.1 (default, maximum)
+- `3.1`: 2.10 (minimum), 2.12.7 (default), 2.13.0 (maximum)
+
+After switching between 2.x and 3.x branches, run `clean` first: sources generated for the other line (`target/generated-sources`) otherwise break compilation.
 
 ## Architecture
 
