@@ -53,3 +53,6 @@ Jooyoung Pyoung (@anthologia)
  * Fixed #223: `@JsonFormat(locale)` equal to JVM default locale is not treated as
    explicit, gets replaced by context locale
    [3.4.0]
+ * Fixed #225: Empty Map key deserialized as `null` key by Joda key deserializers
+   instead of failing
+   [3.4.0]

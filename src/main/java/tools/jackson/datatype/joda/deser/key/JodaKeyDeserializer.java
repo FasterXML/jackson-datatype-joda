@@ -23,9 +23,10 @@ abstract class JodaKeyDeserializer extends KeyDeserializer
     public final Object deserializeKey(String key, DeserializationContext ctxt)
             throws JacksonException
     {
-        if (key.length() == 0) { // [JACKSON-360]
-            return null;
-        }
+        // 21-Dec-2026: [datatype-joda#225] empty key used to be deserialized as a
+        //   `null` key (since [JACKSON-360]); but JSON has no `null` Object property
+        //   name, Jackson refuses to write one, and every other invalid key (a blank
+        //   one included) is reported -- so report this one too, via `handleWeirdKey`
         return deserialize(key, ctxt);
     }
 

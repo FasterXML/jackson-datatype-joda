@@ -7,9 +7,11 @@ import org.junit.jupiter.api.Test;
 
 import org.joda.time.DateTime;
 import org.joda.time.DateTimeZone;
+import org.joda.time.Duration;
 import org.joda.time.LocalDate;
 import org.joda.time.LocalDateTime;
 import org.joda.time.LocalTime;
+import org.joda.time.Period;
 
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
@@ -150,5 +152,29 @@ public class KeyDeserTest extends JodaTestBase
         final Map<LocalDateTime,?> map = MAPPER.readValue(json, new TypeReference<Map<LocalDateTime, String>>() { });
         assertNotNull(map);
         assertTrue(map.containsKey(LocalDateTime.parse("2014-05-23T00:00:00.000")));
+    }
+
+    // Empty key is not valid for any of the key types and must be reported like
+    // other invalid keys, instead of being deserialized as a `null` key
+    @Test
+    public void testEmptyKeyFails() throws Exception {
+        _verifyEmptyKeyFails(DateTime.class, new TypeReference<Map<DateTime, String>>() { });
+        _verifyEmptyKeyFails(LocalDate.class, new TypeReference<Map<LocalDate, String>>() { });
+        _verifyEmptyKeyFails(LocalDateTime.class, new TypeReference<Map<LocalDateTime, String>>() { });
+        _verifyEmptyKeyFails(LocalTime.class, new TypeReference<Map<LocalTime, String>>() { });
+        _verifyEmptyKeyFails(Duration.class, new TypeReference<Map<Duration, String>>() { });
+        _verifyEmptyKeyFails(Period.class, new TypeReference<Map<Period, String>>() { });
+    }
+
+    private void _verifyEmptyKeyFails(Class<?> keyType, TypeReference<?> type) {
+        final String json = "{" + q("") + ":0}";
+        try {
+            Object result = MAPPER.readValue(json, type);
+            fail("Should not pass, got: "+result);
+        } catch (InvalidFormatException e) {
+            verifyException(e, "Cannot deserialize Map key of type `"+keyType.getName()+"`");
+            verifyException(e, "from String \"\"");
+            assertEquals("", e.getValue());
+        }
     }
 }
