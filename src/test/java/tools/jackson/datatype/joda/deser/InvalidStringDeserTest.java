@@ -146,6 +146,26 @@ public class InvalidStringDeserTest extends JodaTestBase
                 Duration.class, "P1Y", "Invalid Duration value");
     }
 
+    // [datatype-joda#225]: empty key is reported like any other invalid key,
+    // instead of being deserialized as a `null` key
+    @Test
+    public void testEmptyMapKeys() throws Exception
+    {
+        final String expMsg = "from String \"\"";
+        _verifyInvalidKey(new TypeReference<Map<DateTime, Integer>>() { },
+                DateTime.class, "", expMsg);
+        _verifyInvalidKey(new TypeReference<Map<LocalDate, Integer>>() { },
+                LocalDate.class, "", expMsg);
+        _verifyInvalidKey(new TypeReference<Map<LocalDateTime, Integer>>() { },
+                LocalDateTime.class, "", expMsg);
+        _verifyInvalidKey(new TypeReference<Map<LocalTime, Integer>>() { },
+                LocalTime.class, "", expMsg);
+        _verifyInvalidKey(new TypeReference<Map<Duration, Integer>>() { },
+                Duration.class, "", expMsg);
+        _verifyInvalidKey(new TypeReference<Map<Period, Integer>>() { },
+                Period.class, "", expMsg);
+    }
+
     @Test
     public void testAsProperty() throws Exception
     {
