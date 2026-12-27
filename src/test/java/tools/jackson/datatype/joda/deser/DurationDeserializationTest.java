@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.exc.InvalidFormatException;
 import tools.jackson.databind.exc.MismatchedInputException;
 import tools.jackson.datatype.joda.JodaTestBase;
 
@@ -48,6 +49,38 @@ public class DurationDeserializationTest extends JodaTestBase
                 .build();
         assertEquals(new Duration(1234),
                 mapper.readValue("[\"org.joda.time.Duration\",1234]", Duration.class));
+    }
+
+    // Second count written by `Duration.toString()` is a `long`, and exceeds what
+    // the ISO period parser reads (`int`, at most 10 digits)
+    @Test
+    public void testDurationDeserWithLongSecondCount() throws Exception
+    {
+        for (long millis : new long[] {
+                10_000_000_001L, // 115.7 days: over the digit count, with milliseconds
+                2_147_483_648_000L, // 68 years: over `int` range, whole seconds
+                Long.MAX_VALUE,
+                Long.MIN_VALUE
+        }) {
+            final Duration d = new Duration(millis);
+            final String json = MAPPER.writeValueAsString(d);
+            assertEquals(d, MAPPER.readValue(json, Duration.class),
+                    () -> "From String value "+json);
+            final Map<Duration,?> map = MAPPER.readValue("{"+json+":0}",
+                    new TypeReference<Map<Duration, String>>() { });
+            assertTrue(map.containsKey(d), () -> "From Map key "+json);
+        }
+    }
+
+    @Test
+    public void testDurationFailsForInvalidStringValue() throws Exception
+    {
+        // Value that is neither notation reports the period parse failure
+        verifyReadFails(InvalidFormatException.class, MAPPER, q("PT1x2S"), Duration.class,
+                "Invalid Duration value", "is malformed at");
+        // Second count past `long` range is reported as overflow
+        verifyReadFails(InvalidFormatException.class, MAPPER, q("PT9223372036854775.808S"),
+                Duration.class, "Invalid Duration value", "overflow");
     }
 
     @Test

@@ -3,6 +3,7 @@ package tools.jackson.datatype.joda.cfg;
 import java.io.IOException;
 import java.util.Locale;
 
+import org.joda.time.Duration;
 import org.joda.time.Period;
 import org.joda.time.format.PeriodFormatter;
 
@@ -103,5 +104,32 @@ public class JacksonJodaPeriodFormat extends JacksonJodaFormatBase
     public Period parsePeriod(DeserializationContext ctxt, String str) throws IOException
     {
         return _formatter.parsePeriod(str);
+    }
+
+    /**
+     * Method for parsing given String as a {@link Duration}: in addition to the
+     * period notation {@link #parsePeriod} accepts, this also accepts the plain
+     * second count {@link Duration#toString()} writes, whose value may exceed the
+     * {@code int} range (and the digit count) the ISO period parser is limited to.
+     *
+     * @since 3.4
+     */
+    public Duration parseDuration(DeserializationContext ctxt, String str) throws IOException
+    {
+        final Period period;
+        try {
+            period = parsePeriod(ctxt, str);
+        } catch (IllegalArgumentException e) {
+            // 27-Dec-2026: `Duration.toString()` writes the second count as `long`,
+            //   which the period parser cannot read back; retry with Joda's own
+            //   `Duration` String conversion before reporting failure
+            try {
+                return new Duration(str);
+            } catch (IllegalArgumentException e2) {
+                // Not that notation either: report the original (period) failure
+                throw e;
+            }
+        }
+        return period.toStandardDuration();
     }
 }

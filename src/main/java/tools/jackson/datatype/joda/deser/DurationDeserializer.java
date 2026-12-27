@@ -69,7 +69,7 @@ public class DurationDeserializer
             return _fromTimestamp(ctxt, NumberInput.parseLong(value));
         }
         try {
-            return _format.parsePeriod(ctxt, value).toStandardDuration();
+            return _format.parseDuration(ctxt, value);
         } catch (IOException e) {
             throw _wrapJodaFailure(ctxt, e);
         } catch (IllegalArgumentException | ArithmeticException

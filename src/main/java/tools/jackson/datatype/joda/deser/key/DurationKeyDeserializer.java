@@ -14,7 +14,7 @@ public class DurationKeyDeserializer extends JodaKeyDeserializer
         throws JacksonException
     {
         try {
-            return PERIOD_FORMAT.parsePeriod(ctxt, key).toStandardDuration();
+            return PERIOD_FORMAT.parseDuration(ctxt, key);
         } catch (IOException e) {
             throw _wrapJodaFailure(e);
         } catch (IllegalArgumentException | ArithmeticException
