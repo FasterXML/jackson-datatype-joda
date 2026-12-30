@@ -69,6 +69,12 @@ public class DateTimeSerializer
                 gen.writeNumber(value.getMillis());
                 return;
             }
+            // 30-Dec-2026: `withOffsetParsed()` clears the time zone of the formatter,
+            //   so an explicit `@JsonFormat(timezone)` has to be applied to the value
+            //   itself; own zone is retained otherwise (see [datatype-joda#73])
+            if (_format.isTimezoneExplicit()) {
+                value = value.withZone(_format.getTimeZone());
+            }
             StringBuilder sb = new StringBuilder(40)
                     .append(_format.createFormatter(ctxt).withOffsetParsed().print(value));
             sb = sb.append('[')

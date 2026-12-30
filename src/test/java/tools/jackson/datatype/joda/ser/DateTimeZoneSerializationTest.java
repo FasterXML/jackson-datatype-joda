@@ -61,6 +61,14 @@ public class DateTimeZoneSerializationTest extends JodaTestBase
         Wrapper1Z(T v) { value = v; }
     }
 
+    static class ExplicitZoneWithZoneIdDateTime {
+        @JsonFormat(timezone = "Asia/Taipei",
+                with = JsonFormat.Feature.WRITE_DATES_WITH_ZONE_ID)
+        public DateTime value;
+
+        public ExplicitZoneWithZoneIdDateTime(DateTime v) { value = v; }
+    }
+
     static class DateTimeWithZoneId {
         @JsonFormat(shape = JsonFormat.Shape.STRING,
                 pattern = "dd-MM-yyyy hh:mm:ss Z",
@@ -209,5 +217,17 @@ public class DateTimeZoneSerializationTest extends JodaTestBase
         //    just verify appending of timezone id itself:
         assertTrue(json.contains("\"23-11-2015"), "Should contain time prefix, did not: "+json);
         assertTrue(json.contains("["+zoneId+"]"), "Should contain zone id, does not: "+json);
+    }
+
+    // Explicit `@JsonFormat(timezone)` has precedence when writing zone id too
+    @Test
+    public void explicitZoneShouldOverrideOwnZoneWithZoneId() throws Exception
+    {
+        DateTime value = new DateTime(2020, 1, 1, 1, 0, 0, 0, DateTimeZone.forID("Europe/Paris"));
+        for (ObjectWriter w : new ObjectWriter[] { OWN_ZONE_WRITER, CONTEXT_ZONE_WRITER }) {
+            w = w.with(TimeZone.getTimeZone("UTC"));
+            assertEquals(a2q("{'value':'2020-01-01T08:00:00.000+08:00[Asia/Taipei]'}"),
+                    w.writeValueAsString(new ExplicitZoneWithZoneIdDateTime(value)));
+        }
     }
 }
