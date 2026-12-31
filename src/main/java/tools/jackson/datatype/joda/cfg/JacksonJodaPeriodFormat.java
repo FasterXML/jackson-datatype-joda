@@ -125,13 +125,13 @@ public class JacksonJodaPeriodFormat extends JacksonJodaFormatBase
     }
 
     // Whether value is of form `PT[-]<digits>[.[<digits>]]S`: superset of what
-    // `Duration.toString()` writes, all of which `new Duration(String)` accepts
+    // `Duration.toString()` writes (and value may still overflow `long`)
     private static boolean _isSecondCount(String str)
     {
-        final int end = str.length() - 1;
-        if (end < 3 || str.charAt(0) != 'P' || str.charAt(1) != 'T' || str.charAt(end) != 'S') {
+        if (!str.startsWith("PT") || !str.endsWith("S")) {
             return false;
         }
+        final int end = str.length() - 1;
         final int first = (str.charAt(2) == '-') ? 3 : 2;
         boolean dot = false;
         for (int i = first; i < end; ++i) {
