@@ -18,6 +18,9 @@ Major version: 3 (for earlier, see VERSION-2.x)
 #226: `Duration` String value (and Map key) written by `DurationSerializer` cannot
   be read back if second count exceeds `int` range (or 10 characters)
  (fixed by @kali834x)
+#227: Explicit `@JsonFormat(timezone)` ignored by `DateTimeSerializer` when writing
+  zone id (`WRITE_DATES_WITH_ZONE_ID`)
+ (fixed by @kali834x)
 
 3.3.1 (13-Dec-2026)
 
