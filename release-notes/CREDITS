@@ -56,3 +56,6 @@ Jooyoung Pyoung (@anthologia)
  * Fixed #225: Empty Map key deserialized as `null` key by Joda key deserializers
    instead of failing
    [3.4.0]
+ * Fixed #226: `Duration` String value (and Map key) written by `DurationSerializer`
+   cannot be read back if second count exceeds `int` range
+   [3.4.0]
