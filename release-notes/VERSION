@@ -15,6 +15,9 @@ Major version: 3 (for earlier, see VERSION-2.x)
 #225: Empty Map key deserialized as `null` key by Joda key deserializers
   (instead of failing with `InvalidFormatException`)
  (fixed by @kali834x)
+#226: `Duration` String value (and Map key) written by `DurationSerializer` cannot
+  be read back if second count exceeds `int` range (or 10 characters)
+ (fixed by @kali834x)
 
 3.3.1 (13-Dec-2026)
 
