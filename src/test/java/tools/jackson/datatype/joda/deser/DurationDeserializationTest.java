@@ -8,7 +8,6 @@ import org.junit.jupiter.api.Test;
 
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
-import tools.jackson.databind.exc.InvalidFormatException;
 import tools.jackson.databind.exc.MismatchedInputException;
 import tools.jackson.datatype.joda.JodaTestBase;
 
@@ -76,11 +75,11 @@ public class DurationDeserializationTest extends JodaTestBase
     public void testDurationFailsForInvalidStringValue() throws Exception
     {
         // Value that is neither notation reports the period parse failure
-        verifyReadFails(InvalidFormatException.class, MAPPER, q("PT1x2S"), Duration.class,
+        verifyInvalidFormat(MAPPER, q("PT1x2S"), Duration.class, "PT1x2S",
                 "Invalid Duration value", "is malformed at");
         // Second count past `long` range is reported as overflow
-        verifyReadFails(InvalidFormatException.class, MAPPER, q("PT9223372036854775.808S"),
-                Duration.class, "Invalid Duration value", "overflow");
+        verifyInvalidFormat(MAPPER, q("PT9223372036854775.808S"), Duration.class, "PT9223372036854775.808S",
+                "Invalid Duration value", "overflow");
     }
 
     @Test

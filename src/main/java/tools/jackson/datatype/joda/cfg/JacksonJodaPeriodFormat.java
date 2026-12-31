@@ -111,25 +111,36 @@ public class JacksonJodaPeriodFormat extends JacksonJodaFormatBase
      * period notation {@link #parsePeriod} accepts, this also accepts the plain
      * second count {@link Duration#toString()} writes, whose value may exceed the
      * {@code int} range (and the digit count) the ISO period parser is limited to.
+     * The latter notation is accepted regardless of configured formatter.
      *
      * @since 3.4
      */
     public Duration parseDuration(DeserializationContext ctxt, String str) throws IOException
     {
-        final Period period;
-        try {
-            period = parsePeriod(ctxt, str);
-        } catch (IllegalArgumentException e) {
-            // 27-Dec-2026: `Duration.toString()` writes the second count as `long`,
-            //   which the period parser cannot read back; retry with Joda's own
-            //   `Duration` String conversion before reporting failure
-            try {
-                return new Duration(str);
-            } catch (IllegalArgumentException e2) {
-                // Not that notation either: report the original (period) failure
-                throw e;
+        // Choose by notation, instead of retrying on failure, to avoid cost of exceptions
+        if (_isSecondCount(str)) {
+            return new Duration(str);
+        }
+        return parsePeriod(ctxt, str).toStandardDuration();
+    }
+
+    // Whether value is of form `PT[-]<digits>[.<digits>]S`, as written by `Duration.toString()`
+    private static boolean _isSecondCount(String str)
+    {
+        final int end = str.length() - 1;
+        if (end < 3 || str.charAt(0) != 'P' || str.charAt(1) != 'T' || str.charAt(end) != 'S') {
+            return false;
+        }
+        final int first = (str.charAt(2) == '-') ? 3 : 2;
+        boolean dot = false;
+        for (int i = first; i < end; ++i) {
+            final char c = str.charAt(i);
+            if (c == '.' && !dot && i > first) {
+                dot = true;
+            } else if (c < '0' || c > '9') {
+                return false;
             }
         }
-        return period.toStandardDuration();
+        return end > first;
     }
 }
