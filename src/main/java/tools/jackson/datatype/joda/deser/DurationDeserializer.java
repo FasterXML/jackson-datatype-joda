@@ -14,9 +14,9 @@ import tools.jackson.datatype.joda.cfg.FormatConfig;
 import tools.jackson.datatype.joda.cfg.JacksonJodaPeriodFormat;
 
 /**
- * Deserializes a Duration from either an int number of millis or using the {@link Duration#Duration(Object)}
- * constructor on a JSON string. By default the only supported string format is that used by {@link
- * Duration#toString()}. (That format for a 3,248 millisecond duration is "PT3.248S".)
+ * Deserializes a Duration from either an int number of millis or a JSON String: either in format
+ * used by {@link Duration#toString()} (for a 3,248 millisecond duration, "PT3.248S") or in
+ * period notation (like "PT4H30M"). See {@link JacksonJodaPeriodFormat#parseDuration} for details.
  */
 public class DurationDeserializer
     extends JodaDeserializerBase<Duration>

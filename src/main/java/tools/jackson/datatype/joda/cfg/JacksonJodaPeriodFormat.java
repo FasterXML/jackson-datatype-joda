@@ -124,7 +124,8 @@ public class JacksonJodaPeriodFormat extends JacksonJodaFormatBase
         return parsePeriod(ctxt, str).toStandardDuration();
     }
 
-    // Whether value is of form `PT[-]<digits>[.<digits>]S`, as written by `Duration.toString()`
+    // Whether value is of form `PT[-]<digits>[.[<digits>]]S`: superset of what
+    // `Duration.toString()` writes, all of which `new Duration(String)` accepts
     private static boolean _isSecondCount(String str)
     {
         final int end = str.length() - 1;
