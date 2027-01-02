@@ -54,6 +54,20 @@ public class JodaModule extends JacksonModule
                     new PeriodDeserializer(true);
             desers.addDeserializer(Period.class, d);
         }
+        desers.addDeserializer(Days.class,
+                new SingleFieldPeriodDeserializer<>(Days.class, Days::days));
+        desers.addDeserializer(Hours.class,
+                new SingleFieldPeriodDeserializer<>(Hours.class, Hours::hours));
+        desers.addDeserializer(Minutes.class,
+                new SingleFieldPeriodDeserializer<>(Minutes.class, Minutes::minutes));
+        desers.addDeserializer(Months.class,
+                new SingleFieldPeriodDeserializer<>(Months.class, Months::months));
+        desers.addDeserializer(Seconds.class,
+                new SingleFieldPeriodDeserializer<>(Seconds.class, Seconds::seconds));
+        desers.addDeserializer(Weeks.class,
+                new SingleFieldPeriodDeserializer<>(Weeks.class, Weeks::weeks));
+        desers.addDeserializer(Years.class,
+                new SingleFieldPeriodDeserializer<>(Years.class, Years::years));
         context.addDeserializers(desers);
 
         context.addSerializers(new SimpleSerializers()
