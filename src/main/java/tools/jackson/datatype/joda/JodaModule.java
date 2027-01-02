@@ -80,11 +80,16 @@ public class JodaModule extends JacksonModule
         // then key deserializers
         context.addKeyDeserializers(new SimpleKeyDeserializers()
                 .addDeserializer(DateTime.class, new DateTimeKeyDeserializer())
+                .addDeserializer(DateTimeZone.class, new DateTimeZoneKeyDeserializer())
                 .addDeserializer(Duration.class, new DurationKeyDeserializer())
+                .addDeserializer(Instant.class, new InstantKeyDeserializer())
+                .addDeserializer(Interval.class, new IntervalKeyDeserializer())
                 .addDeserializer(LocalDate.class, new LocalDateKeyDeserializer())
                 .addDeserializer(LocalDateTime.class, new LocalDateTimeKeyDeserializer())
                 .addDeserializer(LocalTime.class, new LocalTimeKeyDeserializer())
+                .addDeserializer(MonthDay.class, new MonthDayKeyDeserializer())
                 .addDeserializer(Period.class, new PeriodKeyDeserializer())
+                .addDeserializer(YearMonth.class, new YearMonthKeyDeserializer())
         );
     }
 }

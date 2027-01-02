@@ -7,6 +7,9 @@ Major version: 3 (for earlier, see VERSION-2.x)
 
 3.4.0 (not yet released)
 
+- Add Map key deserializers for `DateTimeZone`, `Instant`, `Interval`, `MonthDay`
+  and `YearMonth`
+
 #220: Retain format time zone when `@JsonFormat` pattern is applied
  (fixed by @kali834x)
 #223: `@JsonFormat(locale)` equal to JVM default locale is not treated as explicit,
